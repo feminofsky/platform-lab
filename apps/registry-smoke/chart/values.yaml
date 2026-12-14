@@ -1,0 +1,2 @@
+# Set this to a complete registry/repository@sha256:... reference at render time.
+image: ""

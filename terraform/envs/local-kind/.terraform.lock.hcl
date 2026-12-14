@@ -3,7 +3,7 @@
 
 provider "registry.terraform.io/tehcyx/kind" {
   version     = "0.13.0"
-  constraints = ">= 0.13.0, 0.13.0"
+  constraints = "0.13.0"
   hashes = [
     "h1:WpRw91iJ9T/CCkJVBCTJL0WWmF6kHyzGtxGxBh5zSaE=",
     "h1:ahPXbvyvIaI5FowMX+tPAy9ivKKeHs+YiKYPiiGwUwA=",

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Validate the staged snapshot, including partial commits. Never rewrite the index.
+if git diff --cached --quiet -- terraform/; then exit 0; fi
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+git ls-files -z -- terraform/ | git checkout-index --stdin -z --prefix="$snapshot/"
+cd "$snapshot/terraform"
+terraform fmt -check -diff -recursive
+for env in envs/*; do
+  [[ -d $env ]] || continue
+  terraform -chdir="$env" init -backend=false -lockfile=readonly -input=false
+  terraform -chdir="$env" validate
+done

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-cd "$(dirname "$0")/../terraform/envs/local-kind"
+scripts=$(cd "$(dirname "$0")" && pwd)
+cd "$scripts/../terraform/envs/local-kind"
 
 # Keep provider cleanup away from the default kubeconfig. Preserve access
 # to Docker's context files even when using a private HOME.
@@ -26,14 +27,16 @@ check_nodes() {
 
 case "${1:-}" in
   status) check_nodes; exit 0 ;;
-  validate|plan|apply|destroy) ;;
-  *) echo 'Expected validate, plan, apply, status or destroy' >&2; exit 2 ;;
+  validate|plan|apply|destroy|smoke) ;;
+  *) echo 'Expected validate, plan, apply, status, smoke or destroy' >&2; exit 2 ;;
 esac
 
-terraform fmt -check -recursive ../..
-terraform init -input=false -lockfile=readonly
-terraform validate
-if [[ $1 == validate ]]; then exit 0; fi
+if [[ $1 != smoke ]]; then
+  terraform fmt -check -recursive ../..
+  terraform init -input=false -lockfile=readonly
+  terraform validate
+  if [[ $1 == validate ]]; then exit 0; fi
+fi
 
 if [[ $(uname -s) == Darwin ]]; then
   export DOCKER_CONTEXT=colima-platform-lab
@@ -68,6 +71,11 @@ case "$1" in
       terraform apply
     fi
     check_nodes
+    "$scripts/registry.sh" up
     ;;
-  destroy) terraform destroy ;;
+  smoke) "$scripts/registry.sh" smoke ;;
+  destroy)
+    terraform destroy
+    "$scripts/registry.sh" down
+    ;;
 esac

@@ -18,6 +18,17 @@ if ! command -v docker >/dev/null; then
 fi
 brew install "${packages[@]}"
 
+# The standalone Docker CLI needs the Buildx plugin for local image builds.
+if ! docker buildx version >/dev/null 2>&1; then
+  brew install docker-buildx
+  plugins="${DOCKER_CONFIG:-$HOME/.docker}/cli-plugins"
+  mkdir -p "$plugins"
+  if [[ ! -e "$plugins/docker-buildx" ]]; then
+    ln -s "$(brew --prefix)/opt/docker-buildx/bin/docker-buildx" "$plugins/docker-buildx"
+  fi
+  docker buildx version
+fi
+
 kind version
 kubectl version --client
 helm version --short

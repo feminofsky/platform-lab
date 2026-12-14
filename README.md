@@ -5,55 +5,63 @@ from Git, verify its image signature and reject an unsigned deployment.
 The challenge is complete when a fresh cluster can reproduce both outcomes
 and be torn down cleanly.
 
-## Run the local cluster
+## Run the four-node lab
 
-[ADR-0002](docs/adr/0002-provision-kind-with-opentofu.md) describes how
-OpenTofu uses [tehcyx/kind](https://registry.terraform.io/providers/tehcyx/kind/0.13.0/docs)
-to create one control plane and one worker. GitOps and signature enforcement
-are later milestones.
+From the repository root, run **`make up`**. With the prerequisites below
+in place, one command initialises Terraform, creates the cluster, waits for
+all four nodes and verifies the simulated GPU label.
 
-On macOS, install [Homebrew](https://brew.sh/) and run the setup once from
-the repository root. It starts the dedicated 8 GiB Colima profile.
+| Node | Role | Accelerator label |
+| --- | --- | --- |
+| `platform-lab-control-plane` | Control plane | None |
+| `platform-lab-worker` | Worker 1 | None |
+| `platform-lab-worker2` | Worker 2 | None |
+| `platform-lab-worker3` | Worker 3 | `accelerator=sim-gpu` |
+
+Worker 3 registers with its label through kubeadm. It can run ordinary
+pods until the day 17 taint exercise. The label simulates scheduling only.
+See [ADR-0003](docs/adr/0003-four-node-terraform-lab.md) for the decision.
+
+### Prerequisites
+
+- **Mac** — With [Homebrew](https://brew.sh/) installed, run
+  `bash scripts/setup-macos.sh` once. It installs Terraform and starts the
+  dedicated 8 GiB Colima VM. Restart a stopped VM with
+  `colima start platform-lab --activate=false`.
+- **Linux** — Use Terraform 1.8 or later, kubectl, Bash, Make and a local
+  Docker daemon on the default context.
+
+**Upgrading from the two-node lab?** If that cluster still exists, save any
+data you need and run `make down` from the original OpenTofu checkout with
+its original state before switching versions. Terraform uses separate state.
+It will refuse to create a second cluster with the same name.
+
+### Inspect and tear down
 
 ```sh
-bash scripts/setup-macos.sh
-```
-
-On Linux, use a local Docker daemon on the default context, OpenTofu, kubectl,
-Bash and Make. Run the following from the repository root on either platform.
-
-```sh
-make validate
-make plan
 make up
 make status
-kubectl --kubeconfig infra/kind/kubeconfig get pods -A
+export KUBECONFIG="$(terraform -chdir=terraform/envs/local-kind output -raw kubeconfig_path)"
+kubectl get nodes -l accelerator=sim-gpu
+make plan
 ```
 
-Review the plan and enter `yes` to approve creation. Both
-`platform-lab-control-plane` and `platform-lab-worker` should report
-`Ready`. Run `make plan` again to check for drift. The cluster uses the
-`kind-platform-lab` Kubernetes context. The Make targets select the Docker
-context for their own process, leaving the shell's settings intact.
+The selector should return only `platform-lab-worker3`. A second plan should
+report no changes. To remove the cluster and its data, run **`make down`**
+and confirm the Terraform destroy plan. The VM stays running until you stop
+it with `colima stop platform-lab` on macOS.
 
-### Tear down
-
-Run `make down` and confirm the destruction plan to remove the cluster
-and its data. On macOS, you can then stop the VM with
-`colima stop platform-lab`. Restart it with
-`colima start platform-lab --activate=false` before using the lab again.
-
-**Protect local credentials.** Use the same checkout for setup and teardown.
-Keep the state, backups, kubeconfig and plan output private. The provider
-stores client keys in state and may display them during replacement or
-destruction. Never paste raw plans into a public PR. Cluster changes can
-trigger replacement, so save any data you need first.
+A fresh lab is created automatically. Terraform asks for approval before
+replacing an existing cluster. Keep the same checkout for setup and teardown.
+State files, backups, kubeconfig and plan output may contain client keys.
+Keep them private.
 
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
-| `infra/` | OpenTofu infrastructure definitions |
+| `terraform/modules/kind-cluster/` | Pinned node image, topology and worker labels |
+| `terraform/envs/local-kind/` | Local root module, provider lock and kubeconfig path output |
 | `clusters/` | Per-cluster GitOps entry points |
 | `platform/` | Argo CD, Helm releases and shared services |
 | `apps/` | Sample workloads and their deployment manifests |

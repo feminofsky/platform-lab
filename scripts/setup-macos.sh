@@ -10,7 +10,8 @@ if ! command -v brew >/dev/null; then
   exit 1
 fi
 
-packages=(kind kubernetes-cli helm opentofu argocd kyverno cosign gh colima)
+brew tap hashicorp/tap
+packages=(kind kubernetes-cli helm hashicorp/tap/terraform argocd kyverno cosign gh colima)
 # Docker Desktop may already supply the client.
 if ! command -v docker >/dev/null; then
   packages+=(docker)
@@ -20,7 +21,7 @@ brew install "${packages[@]}"
 kind version
 kubectl version --client
 helm version --short
-tofu version
+terraform version
 argocd version --client
 kyverno version
 cosign version

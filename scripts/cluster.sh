@@ -1,33 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
-cd "$(dirname "$0")/../infra/kind"
-export KUBECONFIG="$PWD/kubeconfig"
+cd "$(dirname "$0")/../terraform/envs/local-kind"
 
-# The provider also checks the default kubeconfig on deletion. Isolate it
-# while keeping the real Docker CLI contexts available to the kind process.
+# Keep provider cleanup away from the default kubeconfig. Preserve access
+# to Docker's context files even when using a private HOME.
 export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
 export HOME="$PWD/.lab-home"
+export KUBECONFIG="$PWD/kubeconfig"
 mkdir -p "$HOME"
 
 check_nodes() {
+  local gpu
+  KUBECONFIG=$(terraform output -raw kubeconfig_path)
   kubectl --context kind-platform-lab wait --for=condition=Ready \
-    node/platform-lab-control-plane node/platform-lab-worker --timeout=180s
-  kubectl --context kind-platform-lab get nodes -o wide
+    node/platform-lab-control-plane node/platform-lab-worker \
+    node/platform-lab-worker2 node/platform-lab-worker3 --timeout=300s
+  kubectl --context kind-platform-lab get nodes -L accelerator
+  gpu=$(kubectl --context kind-platform-lab get nodes -l accelerator=sim-gpu -o name)
+  if [[ "$gpu" != node/platform-lab-worker3 ]]; then
+    echo "Expected only platform-lab-worker3 to have accelerator=sim-gpu." >&2
+    exit 1
+  fi
 }
 
 case "${1:-}" in
   status) check_nodes; exit 0 ;;
-  validate|plan|up|down) ;;
-  *) echo 'Expected validate, plan, up, status or down' >&2; exit 2 ;;
+  validate|plan|apply|destroy) ;;
+  *) echo 'Expected validate, plan, apply, status or destroy' >&2; exit 2 ;;
 esac
 
-tofu fmt -check
-tofu init -input=false -lockfile=readonly
-tofu validate
+terraform fmt -check -recursive ../..
+terraform init -input=false -lockfile=readonly
+terraform validate
 if [[ $1 == validate ]]; then exit 0; fi
 
-# Restrict the lab to a local Docker socket. Use the lab profile on macOS.
 if [[ $(uname -s) == Darwin ]]; then
   export DOCKER_CONTEXT=colima-platform-lab
 else
@@ -42,11 +49,25 @@ fi
 docker info >/dev/null
 
 case "$1" in
-  plan) tofu plan ;;
-  up)
+  plan) terraform plan ;;
+  apply)
     command -v kubectl >/dev/null || { echo 'kubectl is required' >&2; exit 1; }
-    tofu apply
+    # Only auto-approve a fresh lab. Replacements must be reviewed.
+    managed=""
+    if [[ -f terraform.tfstate ]]; then
+      managed=$(terraform state list)
+    fi
+    if [[ -z $managed ]]; then
+      existing=$(docker ps -aq --filter label=io.x-k8s.kind.cluster=platform-lab)
+      if [[ -n $existing ]]; then
+        echo "A platform-lab cluster already exists outside this state. See README before upgrading." >&2
+        exit 1
+      fi
+      terraform apply -auto-approve
+    else
+      terraform apply
+    fi
     check_nodes
     ;;
-  down) tofu destroy ;;
+  destroy) terraform destroy ;;
 esac

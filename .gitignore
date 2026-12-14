@@ -31,3 +31,5 @@ crash.*.log
 # Isolated home for the local kind provider
 /infra/kind/.lab-home/
 /infra/kind/platform-lab-config
+/terraform/envs/local-kind/.lab-home/
+/terraform/envs/local-kind/platform-lab-config

@@ -2,7 +2,7 @@
 
 **Date** 2026-12-14
 
-**Status** Accepted on merge
+**Status** Superseded by [ADR-0003](0003-four-node-terraform-lab.md)
 
 ## Context
 

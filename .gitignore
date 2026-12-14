@@ -1,0 +1,29 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.kube/
+kubeconfig
+kubeconfig.*
+*.kubeconfig
+*.pem
+*.p12
+*.key
+*.pfx
+secrets/
+*.secret.yaml
+*.secret.yml
+.docker/
+.DS_Store
+
+# Local infrastructure state, plans and inputs
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+*.tofuvars
+*.tofuvars.json
+crash.log
+crash.*.log

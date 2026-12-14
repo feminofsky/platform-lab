@@ -5,31 +5,56 @@ from Git, verify its image signature and reject an unsigned deployment.
 The challenge is complete when a fresh cluster can reproduce both outcomes
 and be torn down cleanly.
 
-**Current milestone** — Repository and workstation setup. `make up` and
-`make down` are intentionally empty. Neither command changes your machine.
+## Run the local cluster
 
-## Prepare a Mac
+[ADR-0002](docs/adr/0002-provision-kind-with-opentofu.md) describes how
+OpenTofu uses [tehcyx/kind](https://registry.terraform.io/providers/tehcyx/kind/0.13.0/docs)
+to create one control plane and one worker. GitOps and signature enforcement
+are later milestones.
 
-With [Homebrew](https://brew.sh/) on your PATH, run these commands from the
-repository root. The script installs the CLIs, prints their versions and starts
-an 8 GiB Colima VM for Docker. It leaves your default Docker context alone.
+On macOS, install [Homebrew](https://brew.sh/) and run the setup once from
+the repository root. It starts the dedicated 8 GiB Colima profile.
 
 ```sh
 bash scripts/setup-macos.sh
-export DOCKER_CONTEXT=colima-platform-lab
-docker info
-kind get clusters
 ```
 
-An empty cluster list is expected at this stage. Use the same export in each
-new lab shell. Stop the VM with `colima stop platform-lab` when finished.
+On Linux, use a local Docker daemon on the default context, OpenTofu, kubectl,
+Bash and Make. Run the following from the repository root on either platform.
+
+```sh
+make validate
+make plan
+make up
+make status
+kubectl --kubeconfig infra/kind/kubeconfig get pods -A
+```
+
+Review the plan and enter `yes` to approve creation. Both
+`platform-lab-control-plane` and `platform-lab-worker` should report
+`Ready`. Run `make plan` again to check for drift. The cluster uses the
+`kind-platform-lab` Kubernetes context. The Make targets select the Docker
+context for their own process, leaving the shell's settings intact.
+
+### Tear down
+
+Run `make down` and confirm the destruction plan to remove the cluster
+and its data. On macOS, you can then stop the VM with
+`colima stop platform-lab`. Restart it with
+`colima start platform-lab --activate=false` before using the lab again.
+
+**Protect local credentials.** Use the same checkout for setup and teardown.
+Keep the state, backups, kubeconfig and plan output private. The provider
+stores client keys in state and may display them during replacement or
+destruction. Never paste raw plans into a public PR. Cluster changes can
+trigger replacement, so save any data you need first.
 
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
 | `infra/` | OpenTofu infrastructure definitions |
-| `clusters/` | kind configuration and per-cluster entry points |
+| `clusters/` | Per-cluster GitOps entry points |
 | `platform/` | Argo CD, Helm releases and shared services |
 | `apps/` | Sample workloads and their deployment manifests |
 | `policies/` | Kyverno admission rules and Cosign verification policies |

@@ -1,5 +1,8 @@
-.PHONY: up down
+.DEFAULT_GOAL := help
+.PHONY: help validate plan up status down
 
-up:
+help:
+	@echo "make validate | plan | up | status | down"
 
-down:
+validate plan up status down:
+	@bash scripts/cluster.sh $@

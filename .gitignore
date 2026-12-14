@@ -27,3 +27,7 @@ secrets/
 *.tofuvars.json
 crash.log
 crash.*.log
+
+# Isolated home for the local kind provider
+/infra/kind/.lab-home/
+/infra/kind/platform-lab-config

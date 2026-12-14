@@ -1,0 +1,44 @@
+name: Local Kubernetes
+on:
+  pull_request:
+    paths:
+      - 'infra/kind/**'
+      - 'scripts/cluster.sh'
+      - 'Makefile'
+      - '.github/workflows/kind.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_CLI_ARGS_apply: '-auto-approve -input=false'
+      TF_CLI_ARGS_destroy: '-auto-approve -input=false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: '1.13.11'
+          tofu_wrapper: false
+      - run: make validate
+      - name: Create cluster and check both nodes
+        run: make up
+      - name: Verify a second plan proposes no changes
+        env:
+          TF_CLI_ARGS_plan: '-detailed-exitcode -input=false'
+        run: make plan > /dev/null
+      - name: Destroy and verify cleanup
+        if: always()
+        run: |
+          # The provider stores client credentials in state. Keep destroy output private.
+          if test -f infra/kind/terraform.tfstate; then
+            make down > /dev/null
+          fi
+          nodes=$(docker ps -aq --filter label=io.x-k8s.kind.cluster=platform-lab)
+          test -z "$nodes"

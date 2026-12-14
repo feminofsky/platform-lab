@@ -1,10 +1,15 @@
 name: Local Kubernetes
 on:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - 'terraform/**'
       - 'apps/registry-smoke/**'
       - '.githooks/pre-commit'
+      - 'gitops/**'
+      - 'scripts/argocd.sh'
+      - 'scripts/check-hello.sh'
       - 'scripts/registry.sh'
       - 'scripts/cluster.sh'
       - 'scripts/setup-macos.sh'
@@ -16,8 +21,10 @@ permissions:
 
 jobs:
   lifecycle:
+    # An opt-in merge message keeps this same cluster alive for a follow-up PR.
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[watch-hello]')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       TF_IN_AUTOMATION: 'true'
       TF_INPUT: 'false'
@@ -83,10 +90,30 @@ jobs:
           kubectl --kubeconfig terraform/envs/local-kind/kubeconfig -n kube-public \
             get configmap local-registry-hosting -o yaml | grep -F 'localhost:5001'
           make smoke
+      - name: Install verified Argo CD CLI
+        run: |
+          curl -fsSL --retry 3 https://github.com/argoproj/argo-cd/releases/download/v3.6.6/argocd-linux-amd64 -o "$RUNNER_TEMP/argocd"
+          echo "7d501846c7fadf6e2cd3d077fb522f5464f9000b795c0530a154ed080dba8a51  $RUNNER_TEMP/argocd" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/argocd"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Bootstrap Argo CD, log in and verify the Git revision
+        env:
+          HELLO_PREVIEW_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          make argocd
+          count=$(awk '$1 == "replicas:" {print $2}' gitops/apps/hello/deployment.yaml)
+          scripts/check-hello.sh "$count" "${HELLO_PREVIEW_SHA:-$GITHUB_SHA}"
+      - name: Watch main for the two-replica follow-up PR
+        if: github.event_name == 'push'
+        env:
+          HELLO_TIMEOUT: '900'
+        run: scripts/check-hello.sh 2
       - name: Verify a second plan proposes no changes
         env:
           TF_CLI_ARGS_plan: '-detailed-exitcode'
-        run: make plan > /dev/null
+        run: |
+          make plan > /dev/null
+          terraform -chdir=terraform/envs/local-argocd plan > /dev/null
       - name: Destroy and verify cleanup
         if: always()
         run: |

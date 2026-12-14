@@ -87,11 +87,56 @@ replacing an existing cluster. Keep the same checkout for setup and teardown.
 State files, backups, kubeconfig and plan output may contain client keys.
 Keep them private.
 
+## Bootstrap Argo CD and hello
+
+Install the Argo CD CLI (the Mac setup includes it). From a fresh checkout
+run `make up` and then `make argocd`. For a running four-node lab, run just
+`make argocd`. A separate Terraform root installs the pinned Helm release.
+The script signs in through a temporary loopback tunnel, creates the
+restricted hello project and registers [the Application](gitops/bootstrap/hello.yaml).
+Its temporary CLI session is removed on exit.
+
+Open the UI by keeping this command running in a terminal.
+
+```sh
+make argocd-ui
+```
+
+Visit [https://127.0.0.1:8080](https://127.0.0.1:8080). The disposable lab
+uses a self-signed certificate. The UI service is ClusterIP with no Ingress.
+Stop the tunnel with Ctrl+C. For this lab only, obtain the initial password
+locally in a private terminal and sign in as `admin`. Keep it out of logs.
+
+```sh
+export KUBECONFIG="$PWD/terraform/envs/local-kind/kubeconfig"
+argocd admin initial-password -n argocd
+argocd login 127.0.0.1:8080 --username admin --insecure
+argocd app get hello
+```
+
+The [hello workload](gitops/apps/hello/) is managed by Argo CD. Its project
+permits only Deployments, ConfigMaps and Services in the hello namespace
+from this repository. The controller polls main every 30 seconds with up
+to five seconds of jitter. Automatic sync includes self-healing and pruning.
+
+Change `spec.replicas` by PR. With the lab running, observe the rollout with
+`scripts/check-hello.sh 2` for two replicas. Supply the merge SHA as a second
+argument to require that precise Git revision. The check reads Argo status,
+Deployment counts and the HTTP response without requesting a sync.
+`make down` uninstalls Argo CD before destroying kind and the registry.
+
+PR tests use the proposed commit SHA in a disposable cluster. Normal installs
+follow main. To watch a one-to-two replica change in CI, include
+`[watch-hello]` in the first merge message. Once the push run reaches the
+watch step, merge the scaling PR within 15 minutes. The runner then checks
+both Terraform plans and removes the lab.
+
 ## Reproducible versions
 
 | Component | Pin |
 | --- | --- |
 | Terraform and Helm in CI | 1.17.3 and 4.3.3 |
+| Argo CD | Chart 10.20.12, server and CI CLI v3.6.6, Terraform Helm provider 3.3.0 |
 | kind provider | 0.13.0 in the root and module, with [checksums](terraform/envs/local-kind/.terraform.lock.hcl) for Linux amd64 and both Mac architectures |
 | Kubernetes nodes | v1.37.0 by digest |
 | Registry and smoke image base | Distribution 3 and BusyBox 1.37.0 by multi-architecture digest |
@@ -107,6 +152,9 @@ their generated `Chart.lock` when introducing external charts.
 | --- | --- |
 | `terraform/modules/kind-cluster/` | Pinned node image, topology and worker labels |
 | `terraform/envs/local-kind/` | Local root module, provider lock and kubeconfig path output |
+| `terraform/modules/argocd-bootstrap/` | Port-forward-only Argo CD Helm release |
+| `terraform/envs/local-argocd/` | Helm provider bound to the local kind context |
+| `gitops/` | Bootstrap manifests and the hello workload |
 | `clusters/` | Per-cluster GitOps entry points |
 | `platform/` | Argo CD, Helm releases and shared services |
 | `apps/` | Sample workloads and their deployment manifests |

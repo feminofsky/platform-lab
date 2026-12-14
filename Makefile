@@ -1,16 +1,17 @@
 .DEFAULT_GOAL := help
-.PHONY: help validate plan up status smoke down hooks
+.PHONY: help validate plan up status smoke argocd argocd-ui down hooks
 
 help:
-	@echo "make validate | plan | up | status | smoke | down | hooks"
+	@echo "make validate | plan | up | status | smoke | argocd | argocd-ui | down | hooks"
 
 up:
 	@bash scripts/cluster.sh apply
 
 down:
+	@bash scripts/argocd.sh destroy
 	@bash scripts/cluster.sh destroy
 
-validate plan status smoke:
+plan status smoke:
 	@bash scripts/cluster.sh $@
 
 hooks:
@@ -19,3 +20,13 @@ hooks:
 		echo "Existing hooks detected. Chain .githooks/pre-commit from your hook."; exit 1; \
 	fi
 	git config --local core.hooksPath .githooks
+
+validate:
+	@bash scripts/cluster.sh validate
+	@bash scripts/argocd.sh validate
+
+argocd:
+	@bash scripts/argocd.sh install
+
+argocd-ui:
+	@bash scripts/argocd.sh ui

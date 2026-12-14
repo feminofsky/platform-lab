@@ -1,0 +1,24 @@
+# Keep the API on the cluster network. Forward service port 443 on loopback.
+server:
+  service:
+    type: ClusterIP
+  ingress:
+    enabled: false
+  ingressGrpc:
+    enabled: false
+  route:
+    enabled: false
+  httproute:
+    enabled: false
+  grpcroute:
+    enabled: false
+configs:
+  cm:
+    timeout.reconciliation: "30s"
+    timeout.reconciliation.jitter: "5s"
+  params:
+    server.insecure: false
+dex:
+  enabled: false
+notifications:
+  enabled: false

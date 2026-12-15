@@ -92,6 +92,9 @@ PATCH
   manifest="$tmp/root.yaml"
 fi
 "${cli[@]}" app create --file "$manifest" --upsert
+# A new ClusterPolicy may briefly report Ready=False while webhooks register.
+# The CLI exits on the first Degraded transition. Allow bounded convergence first.
+"${server[@]}" wait --for=jsonpath='{.status.health.status}'=Healthy application/root --timeout=300s
 "${cli[@]}" app wait root --health --sync --timeout 300
 for app in kyverno kyverno-policies hello; do
   "${cli[@]}" app wait "$app" --health --sync --timeout 300

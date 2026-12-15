@@ -19,6 +19,10 @@ configs:
       local status = obj.status or {}
       local health = status.health or {}
       local sync = status.sync or {}
+      local operation = status.operationState or {}
+      if operation.phase == "Running" then
+        return { status = "Progressing", message = "Waiting for child sync and hooks" }
+      end
       if health.status == "Degraded" then return health end
       if sync.status == "Synced" and health.status == "Healthy" then
         return { status = "Healthy" }

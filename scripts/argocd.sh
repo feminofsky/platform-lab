@@ -71,7 +71,7 @@ cli=(argocd --config "$tmp/config")
 manifest=gitops/bootstrap/root-app.yaml
 if [[ -n ${HELLO_PREVIEW_SHA:-} ]]; then
   [[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_EVENT_NAME:-} == pull_request ]] || exit 2
-  # Render the child from the same PR commit as the root in disposable CI.
+  # Render Git children from the same PR commit as the root in disposable CI.
   [[ $HELLO_PREVIEW_SHA =~ ^[0-9a-f]{40}$ ]] || exit 2
   cat >"$tmp/preview.yaml" <<PATCH
 spec:
@@ -82,6 +82,7 @@ spec:
         - target:
             group: argoproj.io
             kind: Application
+            labelSelector: platform-lab.dev/source=git
           patch: |-
             - op: replace
               path: /spec/source/targetRevision
@@ -91,8 +92,14 @@ PATCH
   manifest="$tmp/root.yaml"
 fi
 "${cli[@]}" app create --file "$manifest" --upsert
+# A new ClusterPolicy may briefly report Ready=False while webhooks register.
+# The CLI exits on the first Degraded transition. Allow bounded convergence first.
+"${server[@]}" wait --for=jsonpath='{.status.health.status}'=Healthy application/root --timeout=300s
 "${cli[@]}" app wait root --health --sync --timeout 300
-"${server[@]}" wait --for=create application/hello --timeout=120s
-"${cli[@]}" app wait hello --health --sync --timeout 300
+for app in kyverno kyverno-policies hello; do
+  "${cli[@]}" app wait "$app" --health --sync --timeout 300
+done
+"${k[@]}" wait --for=condition=Ready clusterpolicy/no-privileged clusterpolicy/no-latest \
+  clusterpolicy/require-ownership clusterpolicy/require-resources --timeout=120s
 "${k[@]}" -n hello rollout status deployment/hello --timeout=180s
 "${k[@]}" -n hello get deployment hello

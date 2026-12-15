@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help validate plan up status smoke argocd argocd-ui self-heal down hooks
+.PHONY: help validate plan up status smoke argocd argocd-ui self-heal policy-test down hooks
 
 help:
-	@echo "make validate | plan | up | status | smoke | argocd | argocd-ui | self-heal | down | hooks"
+	@echo "make validate | plan | up | status | smoke | argocd | argocd-ui | self-heal | policy-test | down | hooks"
 
 up:
 	@bash scripts/cluster.sh apply
@@ -33,3 +33,6 @@ argocd-ui:
 
 self-heal:
 	@bash scripts/self-heal.sh
+
+policy-test:
+	@python3 -u scripts/policy-test.py "$$(awk '$$1 == "failureAction:" {print $$2}' policies/kyverno/no-privileged.yaml)"

@@ -10,7 +10,7 @@ permissions:
 jobs:
   lifecycle:
     # An opt-in merge message keeps this same cluster alive for a follow-up PR.
-    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[watch-hello]')
+    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[watch-hello]') || contains(github.event.head_commit.message, '[watch-policy]')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -92,12 +92,31 @@ jobs:
           count=$(awk '$1 == "replicas:" {print $2}' gitops/apps/hello/deployment.yaml)
           scripts/check-hello.sh "$count" "${HELLO_PREVIEW_SHA:-$GITHUB_SHA}"
       - name: Watch main for the two-replica follow-up PR
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[watch-hello]')
         env:
           HELLO_TIMEOUT: '900'
         run: scripts/check-hello.sh 2
+      - name: Verify Kyverno admission, review PolicyReports and retest fixes
+        run: make policy-test
       - name: Verify root ownership and watch Argo CD undo a kubectl edit
         run: make self-heal
+      - name: Watch main for policy promotion and verify rejection
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[watch-policy]')
+        run: |
+          export KUBECONFIG="$PWD/terraform/envs/local-kind/kubeconfig"
+          kubectl wait --for=jsonpath='{.spec.rules[0].validate.failureAction}'=Enforce clusterpolicy/no-privileged --timeout=900s
+          kubectl -n argocd wait --for=jsonpath='{.status.sync.status}'=Synced application/kyverno-policies --timeout=120s
+          kubectl -n argocd get application kyverno-policies -o jsonpath='{.status.sync}{"\n"}'
+          python3 -u scripts/policy-test.py Enforce
+      - name: Inspect failed bootstrap or policy verification
+        if: failure()
+        run: |
+          export KUBECONFIG="$PWD/terraform/envs/local-kind/kubeconfig"
+          kubectl -n argocd get applications -o custom-columns='APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,ERROR:.status.conditions[*].message,OP:.status.operationState.message' || true
+          kubectl -n argocd get applications -o json | jq -r '.items[].status.operationState.syncResult.resources[]? | select(.status == "SyncFailed") | .message' || true
+          kubectl -n kyverno get pods || true
+          kubectl get clusterpolicies || true
+          kubectl get policyreports -A || true
       - name: Verify a second plan proposes no changes
         env:
           TF_CLI_ARGS_plan: '-detailed-exitcode'

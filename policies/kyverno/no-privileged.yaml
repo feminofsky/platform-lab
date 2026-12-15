@@ -1,0 +1,34 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: no-privileged
+  annotations:
+    pod-policies.kyverno.io/autogen-controllers: none
+    platform-lab.dev/pod-security-standard: "Baseline / Privileged Containers (also required by Restricted)"
+    policies.kyverno.io/description: "Privileged containers are not allowed. Set securityContext.privileged to false or omit it."
+spec:
+  background: true
+  rules:
+    - name: deny-privilege
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      exclude:
+        any:
+          - resources:
+              namespaces: [kube-system, kube-public, kube-node-lease, local-path-storage, argocd, kyverno]
+      validate:
+        failureAction: Audit
+        message: "Privileged containers are not allowed. Set securityContext.privileged to false or omit it."
+        pattern:
+          spec:
+            containers:
+              - =(securityContext):
+                  =(privileged): "false"
+            =(initContainers):
+              - =(securityContext):
+                  =(privileged): "false"
+            =(ephemeralContainers):
+              - =(securityContext):
+                  =(privileged): "false"

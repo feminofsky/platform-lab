@@ -1,0 +1,32 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: no-latest
+  annotations:
+    pod-policies.kyverno.io/autogen-controllers: none
+    platform-lab.dev/pod-security-standard: "Outside Kubernetes PSS / image versioning"
+    policies.kyverno.io/description: "Use a versioned tag or image digest. Explicit and implicit latest tags are not allowed."
+spec:
+  background: true
+  rules:
+    - name: require-version
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      exclude:
+        any:
+          - resources:
+              namespaces: [kube-system, kube-public, kube-node-lease, local-path-storage, argocd, kyverno]
+      validate:
+        failureAction: Audit
+        message: "Use a versioned tag or image digest. Explicit and implicit latest tags are not allowed."
+        foreach:
+          - list: "request.object.spec.[containers, initContainers, ephemeralContainers][]"
+            deny:
+              conditions:
+                any:
+                  # Match :latest (even with a digest), or a bare last path segment.
+                  - key: "{{ regex_match('(:latest(@.*)?|(^|/)[^/:@]+)$', element.image) }}"
+                    operator: Equals
+                    value: true

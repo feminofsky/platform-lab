@@ -4,3 +4,6 @@ kind: Kustomization
 resources:
   - hello-project.yaml
   - hello.yaml
+  - kyverno-projects.yaml
+  - kyverno.yaml
+  - kyverno-policies.yaml

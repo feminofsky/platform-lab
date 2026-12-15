@@ -133,21 +133,24 @@ def verify(namespace, pods, corrected):
     deadline = time.monotonic() + 180
     while True:
         observed = {}
+        stale = set()
         for report in reports(namespace):
             uid = report.get("scope", {}).get("uid") or report["metadata"]["name"]
             for result in report.get("results", []):
                 key = (uid, result["policy"])
                 if key in wanted:
                     if result["source"] != "KyvernoValidatingPolicy":
-                        raise RuntimeError(f"Expected a CEL result for {key}, got {result['source']}")
+                        # Pruning and updating the existing Pod reports are asynchronous.
+                        stale.add((key, result["source"]))
+                        continue
                     observed[key] = result["result"]
-        if observed == wanted:
+        if observed == wanted and not stale:
             break
         if time.monotonic() >= deadline:
             for key, expected in wanted.items():
                 if observed.get(key) != expected:
                     print(namespace, *key, "expected", expected, "got", observed.get(key))
-            raise RuntimeError(f"PolicyReport mismatch in {namespace}")
+            raise RuntimeError(f"PolicyReport mismatch in {namespace}, unexpected sources {stale}")
         time.sleep(3)
     for name, uid in pods.items():
         print(f"PolicyReport {namespace}/{name} {uid}",

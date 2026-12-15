@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: example
+  namespace: default
+  labels:
+    team: imaging
+    cost-centre: lab
+spec:
+  securityContext:
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: example
+      image: busybox:1.37.0
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+  initContainers:
+    - name: setup
+      image: busybox:1.37.0
+      resources:
+        requests:
+          cpu: 10m
+          memory: 64Mi

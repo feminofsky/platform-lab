@@ -1,0 +1,30 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: no-latest-debug
+  annotations:
+    platform-lab.dev/pod-security-standard: "Outside Kubernetes PSS / image versioning"
+    policies.kyverno.io/description: "Use a versioned tag or image digest. Explicit and implicit latest tags are not allowed."
+spec:
+  validationActions: [Audit]
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [pods/ephemeralcontainers]
+  matchConditions:
+    - name: workload-namespace
+      expression: >-
+        !(object.metadata.namespace in ['kube-system', 'kube-public', 'kube-node-lease',
+        'local-path-storage', 'argocd', 'kyverno'])
+  validations:
+    - expression: >-
+        object.spec.?ephemeralContainers.orValue([]).all(c,
+          !c.image.matches('(:latest(@.*)?|(^|/)[^/:@]+)$'))
+      message: "Use a versioned tag or image digest. Explicit and implicit latest tags are not allowed."

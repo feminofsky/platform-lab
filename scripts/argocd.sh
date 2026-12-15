@@ -92,8 +92,10 @@ PATCH
   manifest="$tmp/root.yaml"
 fi
 "${cli[@]}" app create --file "$manifest" --upsert
-# A new ClusterPolicy may briefly report Ready=False while webhooks register.
-# The CLI exits on the first Degraded transition. Allow bounded convergence first.
+# A healthy status from the previous revision can survive an upsert.
+if [[ -n ${HELLO_PREVIEW_SHA:-} ]]; then
+  "${server[@]}" wait --for=jsonpath='{.status.sync.revision}'="$HELLO_PREVIEW_SHA" application/root --timeout=300s
+fi
 # Health can look green between waves. First require a completed root sync.
 "${server[@]}" wait --for=jsonpath='{.status.operationState.phase}'=Succeeded application/root --timeout=300s
 "${server[@]}" wait --for=jsonpath='{.status.health.status}'=Healthy application/root --timeout=300s
@@ -101,9 +103,13 @@ fi
 for app in kyverno kyverno-policies cilium-policies hello; do
   "${cli[@]}" app wait "$app" --health --sync --timeout 300
 done
-"${k[@]}" wait --for=condition=Ready clusterpolicy/no-privileged clusterpolicy/no-latest \
-  clusterpolicy/default-pod-settings clusterpolicy/require-resources --timeout=120s
 "${k[@]}" wait --for=jsonpath='{.status.conditionStatus.ready}'=true \
-  validatingpolicies.policies.kyverno.io/require-ownership-cel --timeout=120s
+  validatingpolicies.policies.kyverno.io/no-privileged \
+  validatingpolicies.policies.kyverno.io/no-latest \
+  validatingpolicies.policies.kyverno.io/no-privileged-debug \
+  validatingpolicies.policies.kyverno.io/no-latest-debug \
+  validatingpolicies.policies.kyverno.io/require-resources \
+  validatingpolicies.policies.kyverno.io/require-ownership-cel \
+  mutatingpolicies.policies.kyverno.io/default-pod-settings --timeout=120s
 "${k[@]}" -n hello rollout status deployment/hello --timeout=180s
 "${k[@]}" -n hello get deployment hello

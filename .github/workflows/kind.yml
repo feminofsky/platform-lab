@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: '1.17.3'
@@ -38,13 +39,21 @@ jobs:
           echo "$RUNNER_TEMP/linux-amd64" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/linux-amd64/helm" lint --strict apps/registry-smoke/chart \
             --set-string "image=example.invalid/smoke@sha256:$(printf '%064d' 0)"
-      - name: Compare the legacy and CEL ownership checks before mutation
+      - name: Reject deprecated policy APIs in source and rendered manifests
+        run: |
+          python3 -m pip install --only-binary=:all: PyYAML==6.0.3
+          kubectl kustomize policies/kyverno | python3 scripts/check-policy-apis.py
+          if printf 'apiVersion: kyverno.io/v1\nkind: ClusterPolicy\n' | python3 scripts/check-policy-apis.py; then
+            echo "The API guard accepted a deprecated policy"
+            exit 1
+          fi
+      - name: Check CEL validations with deprecations treated as errors
         run: |
           archive=kyverno-cli_v1.19.2_linux_x86_64.tar.gz
           curl -fsSL --retry 3 "https://github.com/kyverno/kyverno/releases/download/v1.19.2/$archive" -o "$RUNNER_TEMP/$archive"
           echo "357eaf1df8bc24ddd5a73979fadeaae6a032e8710f11af264229756e4956bf4a  $RUNNER_TEMP/$archive" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" kyverno
-          "$RUNNER_TEMP/kyverno" test tests/ownership
+          "$RUNNER_TEMP/kyverno" test tests --warnings-as-errors
       - name: Verify the pre-commit hook checks staged Terraform
         run: |
           make hooks
@@ -97,11 +106,28 @@ jobs:
           echo "7d501846c7fadf6e2cd3d077fb522f5464f9000b795c0530a154ed080dba8a51  $RUNNER_TEMP/argocd" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/argocd"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Test the base revision before an in-place policy or chart change
+        if: github.event_name == 'pull_request'
+        run: |
+          # The merge commit's first parent is the precise base used by this run.
+          HELLO_PREVIEW_SHA=$(git rev-parse HEAD^1)
+          export HELLO_PREVIEW_SHA
+          if git diff --quiet "$HELLO_PREVIEW_SHA" HEAD -- policies/kyverno gitops/apps/kyverno.yaml; then exit 0; fi
+          git show "$HELLO_PREVIEW_SHA:scripts/argocd.sh" > scripts/base-argocd.sh
+          git show "$HELLO_PREVIEW_SHA:scripts/policy-test.py" > scripts/base-policy-test.py
+          bash scripts/base-argocd.sh install
+          python3 -u scripts/base-policy-test.py Enforce
       - name: Bootstrap Argo CD, log in and verify the Git revision
         env:
           HELLO_PREVIEW_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           make argocd
+          export KUBECONFIG="$PWD/terraform/envs/local-kind/kubeconfig"
+          kubectl -n argocd wait --for=jsonpath='{.status.sync.revision}'="${HELLO_PREVIEW_SHA:-$GITHUB_SHA}" application/kyverno-policies --timeout=300s
+          kubectl -n argocd wait --for=jsonpath='{.status.sync.status}'=Synced application/kyverno-policies --timeout=180s
+          remaining=$(kubectl get clusterpolicies.kyverno.io -o name)
+          test -z "$remaining" || { echo "$remaining"; exit 1; }
+          echo "No legacy ClusterPolicy resources remain"
           count=$(awk '$1 == "replicas:" {print $2}' gitops/apps/hello/deployment.yaml)
           scripts/check-hello.sh "$count" "${HELLO_PREVIEW_SHA:-$GITHUB_SHA}"
       - name: Watch main for the two-replica follow-up PR
@@ -117,10 +143,10 @@ jobs:
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[watch-policy]')
         run: |
           export KUBECONFIG="$PWD/terraform/envs/local-kind/kubeconfig"
-          kubectl wait --for=jsonpath='{.spec.rules[0].validate.failureAction}'=Enforce clusterpolicy/no-privileged --timeout=900s
+          kubectl wait --for=jsonpath='{.spec.validationActions[0]}'=Deny validatingpolicies.policies.kyverno.io/no-privileged --timeout=900s
           kubectl -n argocd wait --for=jsonpath='{.status.sync.status}'=Synced application/kyverno-policies --timeout=120s
           kubectl -n argocd get application kyverno-policies -o jsonpath='{.status.sync}{"\n"}'
-          python3 -u scripts/policy-test.py Enforce
+          python3 -u scripts/policy-test.py Deny
       - name: Inspect failed bootstrap or policy verification
         if: failure()
         run: |
@@ -128,7 +154,8 @@ jobs:
           kubectl -n argocd get applications -o custom-columns='APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,ERROR:.status.conditions[*].message,OP:.status.operationState.message' || true
           kubectl -n argocd get applications -o json | jq -r '.items[].status.operationState.syncResult.resources[]? | select(.status == "SyncFailed") | .message' || true
           kubectl -n kyverno get pods || true
-          kubectl get clusterpolicies,validatingpolicies.policies.kyverno.io || true
+          kubectl get validatingpolicies.policies.kyverno.io,mutatingpolicies.policies.kyverno.io || true
+          kubectl get validatingpolicies.policies.kyverno.io,mutatingpolicies.policies.kyverno.io -o json | jq '.items[] | {name: .metadata.name, status: .status.conditionStatus}' || true
           kubectl get policyreports -A || true
       - name: Verify a second plan proposes no changes
         env:

@@ -1,0 +1,29 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: no-privileged-debug
+  annotations:
+    platform-lab.dev/pod-security-standard: "Baseline / Privileged Containers (also required by Restricted)"
+    policies.kyverno.io/description: "Privileged containers are not allowed. Set securityContext.privileged to false or omit it."
+spec:
+  validationActions: [Deny]
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [pods/ephemeralcontainers]
+  matchConditions:
+    - name: workload-namespace
+      expression: >-
+        !(object.metadata.namespace in ['kube-system', 'kube-public', 'kube-node-lease',
+        'local-path-storage', 'argocd', 'kyverno'])
+  validations:
+    - expression: >-
+        object.spec.?ephemeralContainers.orValue([]).all(c, !c.?securityContext.privileged.orValue(false))
+      message: "Privileged containers are not allowed. Set securityContext.privileged to false or omit it."

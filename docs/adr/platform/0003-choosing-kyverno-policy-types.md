@@ -1,6 +1,6 @@
 # ADR-0003 — Choosing between ClusterPolicy and ValidatingPolicy
 
-**Series** Platform decisions · **Date** 2026-12-15 · **Status** Accepted on merge
+**Series** Platform decisions · **Date** 2026-12-15 · **Status** Superseded by [platform ADR-0004](0004-cel-first.md)
 
 ## Context
 
@@ -43,7 +43,7 @@ separate validation for required security boundaries.
 ## Alternatives
 
 Keeping both ownership validators active would double report counts.
-Keep the [original rule](../../../tests/ownership/clusterpolicy.yaml)
+Keep the [original rule](https://github.com/feminofsky/platform-lab/blob/4f90397ecfd2538693e3e30d5468eba2125f5fbe/tests/ownership/clusterpolicy.yaml)
 in test fixtures only. Using CEL validation alone would leave missing
 fields unfilled. Continuing with only legacy rules would block upgrades.
 

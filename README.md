@@ -176,7 +176,7 @@ argocd and kyverno. Keep write access to those namespaces restricted.
 
 | Policy | Action | Kubernetes Pod Security Standards |
 | --- | --- | --- |
-| no-privileged | Audit | Baseline Privileged Containers, inherited by Restricted |
+| no-privileged | Enforce | Baseline Privileged Containers, inherited by Restricted |
 | no-latest | Audit | Additional image versioning control, including implicit latest |
 | require-ownership | Audit | Additional team and cost-centre attribution |
 | require-resources | Audit | Additional CPU and memory requests and limits |
@@ -186,6 +186,13 @@ defines the privilege rule for regular, init and ephemeral containers.
 Ephemeral containers cannot set resources. The resource rule checks the
 effective requests after Kubernetes defaulting, including requests copied
 from limits.
+
+[The initial Audit run](https://github.com/feminofsky/platform-lab/actions/runs/49430359339)
+found one violation on each of four test Pods. All 16 checks passed after
+correction. Only `no-privileged` now blocks admission. The test requires
+Kyverno to reject the privileged Pod with this message before continuing.
+
+> Privileged containers are not allowed. Set securityContext.privileged to false or omit it.
 
 Start with Audit. Review failures and correct the workloads before promoting
 a rule in its own PR. To observe both stages on one CI cluster, include

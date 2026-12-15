@@ -94,6 +94,8 @@ fi
 "${cli[@]}" app create --file "$manifest" --upsert
 # A new ClusterPolicy may briefly report Ready=False while webhooks register.
 # The CLI exits on the first Degraded transition. Allow bounded convergence first.
+# Health can look green between waves. First require a completed root sync.
+"${server[@]}" wait --for=jsonpath='{.status.operationState.phase}'=Succeeded application/root --timeout=300s
 "${server[@]}" wait --for=jsonpath='{.status.health.status}'=Healthy application/root --timeout=300s
 "${cli[@]}" app wait root --health --sync --timeout 300
 for app in kyverno kyverno-policies hello; do

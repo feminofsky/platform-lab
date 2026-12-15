@@ -118,7 +118,6 @@ jobs:
           bash scripts/base-argocd.sh install
           mode=$(git show "$HELLO_PREVIEW_SHA:policies/kyverno/no-privileged.yaml" | sed -n 's/^  validationActions: \[\([A-Za-z]*\)\]$/\1/p')
           python3 -u scripts/base-policy-test.py "$mode"
-          "$RUNNER_TEMP/kyverno" check-legacy-policies --kubeconfig terraform/envs/local-kind/kubeconfig
       - name: Bootstrap Argo CD, log in and verify the Git revision
         env:
           HELLO_PREVIEW_SHA: ${{ github.event.pull_request.head.sha }}
@@ -127,8 +126,13 @@ jobs:
           export KUBECONFIG="$PWD/terraform/envs/local-kind/kubeconfig"
           kubectl -n argocd wait --for=jsonpath='{.status.sync.revision}'="${HELLO_PREVIEW_SHA:-$GITHUB_SHA}" application/kyverno-policies --timeout=300s
           kubectl -n argocd wait --for=jsonpath='{.status.sync.status}'=Synced application/kyverno-policies --timeout=180s
-          "$RUNNER_TEMP/kyverno" check-legacy-policies --kubeconfig "$KUBECONFIG"
+          # Check the chart's own PreSync inventory result. Re-listing deprecated
+          # endpoints with the CLI emits warnings even for an empty inventory.
           kubectl -n argocd wait --for=jsonpath='{.status.sync.revision}'=3.10.0 application/kyverno --timeout=300s
+          kubectl -n argocd get application kyverno -o json | jq -e '
+            .status.operationState.syncResult.resources |
+            any(.kind == "Job" and .name == "kyverno-check-legacy-policies" and
+                .syncPhase == "PreSync" and .hookPhase == "Succeeded")'
           for component in admission background cleanup reports; do
             name="kyverno-$component-controller"
             kubectl -n kyverno rollout status "deployment/$name" --timeout=180s

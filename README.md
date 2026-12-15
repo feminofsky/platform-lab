@@ -259,8 +259,10 @@ advancing the chart.
 kyverno check-legacy-policies --kubeconfig terraform/envs/local-kind/kubeconfig
 ```
 
-Stop on findings. Migrate any additional resources via Git. The Helm
-pre-upgrade check must pass. See [platform ADR-0004](docs/adr/platform/0004-cel-first.md)
+The inventory command queries deprecated endpoints and can print API
+warnings even on an empty cluster. Require a successful exit and
+`no legacy policy resources found`. Stop on findings and migrate those
+resources via Git. CI checks the Helm PreSync job result directly. See [platform ADR-0004](docs/adr/platform/0004-cel-first.md)
 for rollback guidance.
 
 CI tests changes to the policy set or Kyverno chart on an existing kind

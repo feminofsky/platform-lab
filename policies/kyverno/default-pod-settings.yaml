@@ -1,0 +1,61 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: default-pod-settings
+  annotations:
+    pod-policies.kyverno.io/autogen-controllers: none
+    platform-lab.dev/pod-security-standard: "Restricted / Seccomp default only. Ownership and resource requests are outside PSS."
+    policies.kyverno.io/description: "Fill missing Pod settings at creation and preserve explicit choices."
+spec:
+  background: false
+  rules:
+    - name: set-pod-defaults
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              operations: [CREATE]
+      exclude:
+        any:
+          - resources:
+              namespaces: [kube-system, kube-public, kube-node-lease, local-path-storage, argocd, kyverno]
+      mutate:
+        patchStrategicMerge:
+          metadata:
+            labels:
+              +(team): platform
+              +(cost-centre): lab
+          spec:
+            securityContext:
+              +(seccompProfile):
+                type: RuntimeDefault
+    - name: set-container-requests
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              operations: [CREATE]
+      exclude:
+        any:
+          - resources:
+              namespaces: [kube-system, kube-public, kube-node-lease, local-path-storage, argocd, kyverno]
+      mutate:
+        foreach:
+          - list: request.object.spec.containers
+            patchStrategicMerge:
+              spec:
+                containers:
+                  - (name): "{{ element.name }}"
+                    resources:
+                      requests:
+                        +(cpu): 50m
+                        +(memory): 64Mi
+          - list: "request.object.spec.initContainers || `[]`"
+            patchStrategicMerge:
+              spec:
+                initContainers:
+                  - (name): "{{ element.name }}"
+                    resources:
+                      requests:
+                        +(cpu): 50m
+                        +(memory): 64Mi

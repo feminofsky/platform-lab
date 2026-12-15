@@ -102,6 +102,8 @@ for app in kyverno kyverno-policies hello; do
   "${cli[@]}" app wait "$app" --health --sync --timeout 300
 done
 "${k[@]}" wait --for=condition=Ready clusterpolicy/no-privileged clusterpolicy/no-latest \
-  clusterpolicy/require-ownership clusterpolicy/require-resources --timeout=120s
+  clusterpolicy/default-pod-settings clusterpolicy/require-resources --timeout=120s
+"${k[@]}" wait --for=jsonpath='{.status.conditionStatus.ready}'=true \
+  validatingpolicies.policies.kyverno.io/require-ownership-cel --timeout=120s
 "${k[@]}" -n hello rollout status deployment/hello --timeout=180s
 "${k[@]}" -n hello get deployment hello

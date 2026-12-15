@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 K = ["kubectl", "--context=kind-platform-lab",
      f"--kubeconfig={ROOT}/terraform/envs/local-kind/kubeconfig", "--request-timeout=30s"]
 NAMESPACE = "scratch-" + uuid.uuid4().hex[:10]
-POLICIES = ("no-privileged", "no-latest", "require-ownership", "require-resources")
+OWNERSHIP = "require-ownership-cel"
+POLICIES = ("no-privileged", "no-latest", OWNERSHIP, "require-resources")
 MESSAGE = "Privileged containers are not allowed. Set securityContext.privileged to false or omit it."
 IMAGE = "busybox:1.37.0@sha256:adfef5f4800c15bc6e1abf1ea2c6545cf9b4584b28d35014f5b9cd9569b17cdb"
 
@@ -29,7 +30,7 @@ def fixture(name, corrected):
             container["securityContext"] = {"privileged": True}
         elif name == "no-latest":
             container["image"] = "busybox:latest"
-        elif name == "require-ownership":
+        elif name == OWNERSHIP:
             labels.clear()
         elif name == "require-resources":
             del container["resources"]
@@ -50,7 +51,61 @@ def create(name, corrected, enforce):
         return None
     if result.returncode:
         raise RuntimeError(result.stderr)
-    return json.loads(result.stdout)["metadata"]["uid"]
+    admitted = json.loads(result.stdout)
+    if not corrected and name == OWNERSHIP:
+        check_defaults(admitted, {"team": "platform", "cost-centre": "lab"})
+        # CREATE fills missing labels. Remove one on UPDATE to exercise CEL in Audit.
+        subprocess.run([*K, "-n", NAMESPACE, "label", "pod", name, "team-"], check=True)
+    if not corrected and name == "require-resources":
+        resources = admitted["spec"]["containers"][0]["resources"]
+        if resources.get("requests") != {"cpu": "50m", "memory": "64Mi"} or resources.get("limits"):
+            raise RuntimeError(f"Unexpected default resources {resources}")
+        print("Admission supplied CPU and memory requests and left limits unset", resources)
+    return admitted["metadata"]["uid"]
+
+
+def check_defaults(pod, labels):
+    if any(pod["metadata"].get("labels", {}).get(k) != v for k, v in labels.items()):
+        raise RuntimeError(f"Unexpected labels on {pod['metadata']['name']}")
+    if pod["spec"].get("securityContext", {}).get("seccompProfile") != {"type": "RuntimeDefault"}:
+        raise RuntimeError("Missing RuntimeDefault seccomp profile")
+    print("Verified RuntimeDefault and labels", labels)
+
+
+def check_overrides():
+    pod = fixture("mixed-defaults", True)
+    pod["metadata"]["labels"] = {"team": "imaging"}
+    spec = pod["spec"]
+    spec["containers"].append({"name": "sidecar", "image": IMAGE,
+                               "resources": {"requests": {"cpu": "15m"}}})
+    spec["initContainers"] = [{"name": "init", "image": IMAGE,
+                               "resources": {"requests": {"memory": "8Mi"}}}]
+    original = spec["containers"][0]["resources"]
+
+    def admit():
+        return json.loads(subprocess.check_output(
+            [*K, "create", "--dry-run=server", "-f", "-", "-o", "json"],
+            text=True, input=json.dumps(pod)))
+
+    admitted = admit()
+    check_defaults(admitted, {"team": "imaging", "cost-centre": "lab"})
+    app, sidecar = admitted["spec"]["containers"]
+    init = admitted["spec"]["initContainers"][0]
+    for container in (app, sidecar, init):
+        print("Admitted", container["name"], container.get("resources"))
+    if ([app["name"], sidecar["name"], init["name"]] != ["sample", "sidecar", "init"]
+            or app["resources"] != original
+            or sidecar["resources"]["requests"] != {"cpu": "15m", "memory": "64Mi"}
+            or init["resources"]["requests"] != {"cpu": "50m", "memory": "8Mi"}):
+        raise RuntimeError("Expected only missing requests to change on regular and init containers")
+    profile = {"type": "Localhost", "localhostProfile": "profiles/example.json"}
+    spec["securityContext"] = {"seccompProfile": profile}
+    pod["metadata"]["labels"]["cost-centre"] = "project-a"
+    custom = admit()
+    if (custom["spec"]["securityContext"]["seccompProfile"] != profile
+            or custom["metadata"]["labels"]["cost-centre"] != "project-a"):
+        raise RuntimeError("Admission overwrote an explicit seccomp profile or cost centre")
+    print("Verified partial requests, init containers, explicit limits, labels and seccomp overrides")
 
 
 def reports(namespace):
@@ -69,6 +124,8 @@ def verify(namespace, pods, corrected):
             for result in report.get("results", []):
                 key = (uid, result["policy"])
                 if key in wanted:
+                    if key[1] == OWNERSHIP and result["source"] != "KyvernoValidatingPolicy":
+                        raise RuntimeError("Ownership result must come from the CEL engine")
                     observed[key] = result["result"]
         if observed == wanted:
             break
@@ -87,6 +144,12 @@ def main(mode):
     if mode not in ("Audit", "Enforce"):
         raise ValueError("Supply Audit or Enforce")
     for name in POLICIES:
+        if name == OWNERSHIP:
+            policy = get("validatingpolicies.policies.kyverno.io", name)
+            if policy["spec"]["validationActions"] != ["Audit"]:
+                raise RuntimeError("Ownership must remain in Audit")
+            print(name, "CEL Audit")
+            continue
         action = get("clusterpolicy", name)["spec"]["rules"][0]["validate"]["failureAction"]
         print(name, action)
         if action != (mode if name == "no-privileged" else "Audit"):
@@ -99,6 +162,7 @@ def main(mode):
     verify("hello", {p["metadata"]["name"]: p["metadata"]["uid"] for p in hello}, True)
     subprocess.run([*K, "create", "namespace", NAMESPACE], check=True)
     try:
+        check_overrides()
         bad = {}
         for name in POLICIES:
             uid = create(name, False, mode == "Enforce")

@@ -10,7 +10,11 @@ permissions:
 jobs:
   lifecycle:
     # An opt-in merge message keeps this same cluster alive for a follow-up PR.
-    if: github.event_name == 'pull_request' || contains(github.event.head_commit.message, '[watch-hello]') || contains(github.event.head_commit.message, '[watch-policy]')
+    if: >-
+      github.event_name == 'pull_request' ||
+      contains(github.event.head_commit.message, '[verify-lab]') ||
+      contains(github.event.head_commit.message, '[watch-hello]') ||
+      contains(github.event.head_commit.message, '[watch-policy]')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -34,6 +38,13 @@ jobs:
           echo "$RUNNER_TEMP/linux-amd64" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/linux-amd64/helm" lint --strict apps/registry-smoke/chart \
             --set-string "image=example.invalid/smoke@sha256:$(printf '%064d' 0)"
+      - name: Compare the legacy and CEL ownership checks before mutation
+        run: |
+          archive=kyverno-cli_v1.19.2_linux_x86_64.tar.gz
+          curl -fsSL --retry 3 "https://github.com/kyverno/kyverno/releases/download/v1.19.2/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "357eaf1df8bc24ddd5a73979fadeaae6a032e8710f11af264229756e4956bf4a  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" kyverno
+          "$RUNNER_TEMP/kyverno" test tests/ownership
       - name: Verify the pre-commit hook checks staged Terraform
         run: |
           make hooks
@@ -117,7 +128,7 @@ jobs:
           kubectl -n argocd get applications -o custom-columns='APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,ERROR:.status.conditions[*].message,OP:.status.operationState.message' || true
           kubectl -n argocd get applications -o json | jq -r '.items[].status.operationState.syncResult.resources[]? | select(.status == "SyncFailed") | .message' || true
           kubectl -n kyverno get pods || true
-          kubectl get clusterpolicies || true
+          kubectl get clusterpolicies,validatingpolicies.policies.kyverno.io || true
           kubectl get policyreports -A || true
       - name: Verify a second plan proposes no changes
         env:

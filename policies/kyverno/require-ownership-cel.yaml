@@ -1,0 +1,31 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-ownership-cel
+  annotations:
+    platform-lab.dev/pod-security-standard: "Outside Kubernetes PSS / ownership and cost attribution"
+    policies.kyverno.io/description: "Set non-empty team and cost-centre labels on the Pod template."
+spec:
+  validationActions: [Audit]
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchConditions:
+    - name: workload-namespace
+      expression: >-
+        !(object.metadata.namespace in ['kube-system', 'kube-public', 'kube-node-lease',
+        'local-path-storage', 'argocd', 'kyverno'])
+  validations:
+    - expression: >-
+        has(object.metadata.labels) &&
+        ['team', 'cost-centre'].all(key,
+          key in object.metadata.labels && object.metadata.labels[key] != '')
+      message: "Set non-empty team and cost-centre labels on the Pod template."

@@ -3,5 +3,6 @@ kind: Kustomization
 resources:
   - no-privileged.yaml
   - no-latest.yaml
-  - require-ownership.yaml
+  - require-ownership-cel.yaml
+  - default-pod-settings.yaml
   - require-resources.yaml

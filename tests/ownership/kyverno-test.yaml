@@ -1,0 +1,31 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: ownership-equivalence
+# Evaluate both validators on identical input, before mutation.
+policies:
+  - clusterpolicy.yaml
+  - ../../policies/kyverno/require-ownership-cel.yaml
+resources:
+  - pods.yaml
+results:
+  - policy: require-ownership
+    rule: check-ownership
+    kind: Pod
+    resources: [complete]
+    result: pass
+  - policy: require-ownership-cel
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [complete]
+    result: pass
+  - policy: require-ownership
+    rule: check-ownership
+    kind: Pod
+    resources: [absent, missing-team, missing-cost, empty-team, empty-cost]
+    result: fail
+  - policy: require-ownership-cel
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [absent, missing-team, missing-cost, empty-team, empty-cost]
+    result: fail

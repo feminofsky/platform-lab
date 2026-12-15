@@ -108,6 +108,20 @@ def check_overrides():
     print("Verified partial requests, init containers, explicit limits, labels and seccomp overrides")
 
 
+def check_debug_denial():
+    # Ephemeral containers are added through a separate update endpoint.
+    pod = get("pod", "no-privileged", "-n", NAMESPACE)
+    pod["spec"]["ephemeralContainers"] = [
+        {"name": "debug", "image": IMAGE, "securityContext": {"privileged": True}}
+    ]
+    url = f"/api/v1/namespaces/{NAMESPACE}/pods/no-privileged/ephemeralcontainers?dryRun=All"
+    result = subprocess.run([*K, "replace", "--raw", url, "-f", "-"],
+                            input=json.dumps(pod), text=True, capture_output=True)
+    if not result.returncode or MESSAGE not in result.stderr or "kyverno" not in result.stderr.lower():
+        raise RuntimeError(f"Expected a privileged debug container denial, got {result.stderr}")
+    print("Kyverno rejected a privileged ephemeral container on UPDATE")
+
+
 def reports(namespace):
     return get("policyreports.wgpolicyk8s.io", "-n", namespace)["items"]
 
@@ -168,6 +182,8 @@ def main(mode):
         subprocess.run([*K, "-n", NAMESPACE, "delete", "pod", *bad, "--timeout=60s"], check=True)
         fixed = {name: create(name, True, mode == "Deny") for name in POLICIES}
         verify(NAMESPACE, fixed, True)
+        if mode == "Deny":
+            check_debug_denial()
     finally:
         subprocess.run([*K, "delete", "namespace", NAMESPACE, "--timeout=90s"], check=True)
 

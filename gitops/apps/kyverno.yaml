@@ -15,6 +15,13 @@ spec:
     targetRevision: "3.9.2"
     helm:
       valuesObject:
+        # The reports controller checks read access for every matched subresource.
+        reportsController:
+          rbac:
+            clusterRole:
+              extraResources:
+                - apiGroups: [""]
+                  resources: [pods/ephemeralcontainers]
         features:
           backgroundScan:
             backgroundScanInterval: 30s

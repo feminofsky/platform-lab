@@ -219,6 +219,10 @@ a label after creation to demonstrate an Audit failure. See
 
 The [PSS reference](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
 defines the privilege rule for regular, init and ephemeral containers.
+Debug containers are added via `pods/ephemeralcontainers`. Separate
+`no-privileged-debug` and `no-latest-debug` checks apply the same actions to
+that UPDATE endpoint. Background scans examine the saved Pod, including
+its debug containers. Keep the two privilege actions aligned on promotion.
 Ephemeral containers cannot set resources. The resource rule checks the
 effective requests after Kubernetes defaulting, including requests copied
 from limits.

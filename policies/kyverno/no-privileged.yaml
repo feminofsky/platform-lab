@@ -17,7 +17,7 @@ spec:
       - apiGroups: [""]
         apiVersions: [v1]
         operations: [CREATE, UPDATE]
-        resources: [pods, pods/ephemeralcontainers]
+        resources: [pods]
   matchConditions:
     - name: workload-namespace
       expression: >-

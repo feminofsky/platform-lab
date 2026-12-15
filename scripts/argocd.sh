@@ -106,6 +106,8 @@ done
 "${k[@]}" wait --for=jsonpath='{.status.conditionStatus.ready}'=true \
   validatingpolicies.policies.kyverno.io/no-privileged \
   validatingpolicies.policies.kyverno.io/no-latest \
+  validatingpolicies.policies.kyverno.io/no-privileged-debug \
+  validatingpolicies.policies.kyverno.io/no-latest-debug \
   validatingpolicies.policies.kyverno.io/require-resources \
   validatingpolicies.policies.kyverno.io/require-ownership-cel \
   mutatingpolicies.policies.kyverno.io/default-pod-settings --timeout=120s

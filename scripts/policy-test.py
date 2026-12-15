@@ -160,10 +160,10 @@ def verify(namespace, pods, corrected):
 def main(mode):
     if mode not in ("Audit", "Deny"):
         raise ValueError("Supply Audit or Deny")
-    for name in POLICIES:
+    for name in (*POLICIES, "no-privileged-debug", "no-latest-debug"):
         policy = get("validatingpolicies.policies.kyverno.io", name)
         actions = policy["spec"]["validationActions"]
-        if actions != [mode if name == "no-privileged" else "Audit"]:
+        if actions != [mode if name in ("no-privileged", "no-privileged-debug") else "Audit"]:
             raise RuntimeError(f"Unexpected action for {name}: {actions}")
         print(name, "CEL", actions[0])
     hello = get("pods", "-n", "hello", "-l", "app=hello")["items"]

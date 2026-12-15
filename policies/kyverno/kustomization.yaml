@@ -6,3 +6,5 @@ resources:
   - require-ownership-cel.yaml
   - default-pod-settings.yaml
   - require-resources.yaml
+  - no-privileged-debug.yaml
+  - no-latest-debug.yaml

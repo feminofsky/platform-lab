@@ -87,13 +87,14 @@ replacing an existing cluster. Keep the same checkout for setup and teardown.
 State files, backups, kubeconfig and plan output may contain client keys.
 Keep them private.
 
-## Bootstrap Argo CD and hello
+## Bootstrap the root Application
 
 Install the Argo CD CLI (the Mac setup includes it). From a fresh checkout
 run `make up` and then `make argocd`. For a running four-node lab, run just
 `make argocd`. A separate Terraform root installs the pinned Helm release.
 The script signs in through a temporary loopback tunnel, creates the
-restricted hello project and registers [the Application](gitops/bootstrap/hello.yaml).
+[bootstrap project](gitops/bootstrap/root-project.yaml) and registers only the
+[root Application](gitops/bootstrap/root-app.yaml).
 Its temporary CLI session is removed on exit.
 
 Open the UI by keeping this command running in a terminal.
@@ -111,13 +112,36 @@ locally in a private terminal and sign in as `admin`. Keep it out of logs.
 export KUBECONFIG="$PWD/terraform/envs/local-kind/kubeconfig"
 argocd admin initial-password -n argocd
 argocd login 127.0.0.1:8080 --username admin --insecure
+argocd app get root
 argocd app get hello
 ```
 
-The [hello workload](gitops/apps/hello/) is managed by Argo CD. Its project
+### Ownership and ordering
+
+The root watches [gitops/apps](gitops/apps/) on main. Its Kustomization lists
+only the resources the parent owns. Add new child manifests to that list
+through a PR. Treat changes to this folder as privileged because its
+Applications and AppProjects determine what Argo CD can deploy.
+
+| Owner | Wave -1 | Wave 0 |
+| --- | --- | --- |
+| root | hello Namespace and AppProject | [hello Application](gitops/apps/hello.yaml) |
+| hello | Web content ConfigMap | Service and Deployment |
+
+The child alone manages the [hello workload](gitops/apps/hello/). Its project
 permits only Deployments, ConfigMaps and Services in the hello namespace
 from this repository. The controller polls main every 30 seconds with up
 to five seconds of jitter. Automatic sync includes self-healing and pruning.
+
+### Demonstrate self-healing
+
+Run `make self-heal` after `make argocd` from a checkout matching the
+deployed revision. The demo uses `kubectl edit` with a temporary editor
+to increase the live hello Deployment by one replica. It watches for
+Argo CD to restore the Git count, then verifies the unchanged commit,
+rollout and HTTP response. It never invokes a manual sync. This lab test
+requires edit access. Reconciliation corrects drift after a write and
+does not prevent administrators from editing the cluster.
 
 Change `spec.replicas` by PR. With the lab running, observe the rollout with
 `scripts/check-hello.sh 2` for two replicas. Supply the merge SHA as a second
@@ -125,7 +149,7 @@ argument to require that precise Git revision. The check reads Argo status,
 Deployment counts and the HTTP response without requesting a sync.
 `make down` uninstalls Argo CD before destroying kind and the registry.
 
-PR tests use the proposed commit SHA in a disposable cluster. Normal installs
+PR tests pin the root and its child to the proposed commit in a disposable cluster. Normal installs
 follow main. To watch a one-to-two replica change in CI, include
 `[watch-hello]` in the first merge message. Once the push run reaches the
 watch step, merge the scaling PR within 15 minutes. The runner then checks
@@ -172,7 +196,9 @@ using the committed lock. It leaves unstaged edits and local state alone.
 Run `make validate` to check your working tree. If you already manage hooks,
 call `.githooks/pre-commit` from your existing pre-commit script.
 
-Branch from `main` and open a pull request for every change. Record significant
+Branch from `main` and open a pull request for every change. The required
+`lifecycle` check runs for all pull requests, including documentation changes.
+[CODEOWNERS](.github/CODEOWNERS) assigns review ownership to @feminofsky. Record significant
 choices using [ADR-0001](docs/adr/0001-record-architecture-decisions.md).
 
 This repository is public. Keep credentials, kubeconfigs, private signing

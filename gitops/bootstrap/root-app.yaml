@@ -1,21 +1,23 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: hello
+  name: root
   namespace: argocd
 spec:
-  project: hello
+  project: platform-root
   source:
     repoURL: https://github.com/feminofsky/platform-lab.git
     targetRevision: main
-    path: gitops/apps/hello
+    path: gitops/apps
   destination:
     server: https://kubernetes.default.svc
-    namespace: hello
+    namespace: argocd
   syncPolicy:
     automated:
       prune: true
       selfHeal: true
+    syncOptions:
+      - PruneLast=true
     retry:
       limit: 3
       backoff:

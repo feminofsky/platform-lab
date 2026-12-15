@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help validate plan up status smoke argocd argocd-ui down hooks
+.PHONY: help validate plan up status smoke argocd argocd-ui self-heal down hooks
 
 help:
-	@echo "make validate | plan | up | status | smoke | argocd | argocd-ui | down | hooks"
+	@echo "make validate | plan | up | status | smoke | argocd | argocd-ui | self-heal | down | hooks"
 
 up:
 	@bash scripts/cluster.sh apply
@@ -30,3 +30,6 @@ argocd:
 
 argocd-ui:
 	@bash scripts/argocd.sh ui
+
+self-heal:
+	@bash scripts/self-heal.sh

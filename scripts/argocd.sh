@@ -66,15 +66,33 @@ cli=(argocd --config "$tmp/config")
   -o go-template='{{.data.password | base64decode}}{{"\n"}}' |
   "${cli[@]}" login "127.0.0.1:$port" --username admin --insecure --skip-test-tls
 "${cli[@]}" account get-user-info
-"${k[@]}" apply -f gitops/bootstrap/project.yaml
-manifest=gitops/bootstrap/hello.yaml
-# PR previews use an immutable revision. Normal lab installs always follow main.
+# Seed only the root project and Application. The controller creates the children.
+"${k[@]}" apply -f gitops/bootstrap/root-project.yaml
+manifest=gitops/bootstrap/root-app.yaml
 if [[ -n ${HELLO_PREVIEW_SHA:-} ]]; then
+  [[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_EVENT_NAME:-} == pull_request ]] || exit 2
+  # Render the child from the same PR commit as the root in disposable CI.
   [[ $HELLO_PREVIEW_SHA =~ ^[0-9a-f]{40}$ ]] || exit 2
-  sed "s/targetRevision: main/targetRevision: $HELLO_PREVIEW_SHA/" "$manifest" >"$tmp/hello.yaml"
-  manifest="$tmp/hello.yaml"
+  cat >"$tmp/preview.yaml" <<PATCH
+spec:
+  source:
+    targetRevision: "$HELLO_PREVIEW_SHA"
+    kustomize:
+      patches:
+        - target:
+            group: argoproj.io
+            kind: Application
+          patch: |-
+            - op: replace
+              path: /spec/source/targetRevision
+              value: "$HELLO_PREVIEW_SHA"
+PATCH
+  "${k[@]}" patch --local -f "$manifest" --type=merge --patch-file="$tmp/preview.yaml" -o yaml >"$tmp/root.yaml"
+  manifest="$tmp/root.yaml"
 fi
 "${cli[@]}" app create --file "$manifest" --upsert
+"${cli[@]}" app wait root --health --sync --timeout 300
+"${server[@]}" wait --for=create application/hello --timeout=120s
 "${cli[@]}" app wait hello --health --sync --timeout 300
 "${k[@]}" -n hello rollout status deployment/hello --timeout=180s
 "${k[@]}" -n hello get deployment hello

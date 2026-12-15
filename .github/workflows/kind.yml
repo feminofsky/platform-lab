@@ -3,18 +3,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths:
-      - 'terraform/**'
-      - 'apps/registry-smoke/**'
-      - '.githooks/pre-commit'
-      - 'gitops/**'
-      - 'scripts/argocd.sh'
-      - 'scripts/check-hello.sh'
-      - 'scripts/registry.sh'
-      - 'scripts/cluster.sh'
-      - 'scripts/setup-macos.sh'
-      - 'Makefile'
-      - '.github/workflows/kind.yml'
 
 permissions:
   contents: read
@@ -108,6 +96,8 @@ jobs:
         env:
           HELLO_TIMEOUT: '900'
         run: scripts/check-hello.sh 2
+      - name: Verify root ownership and watch Argo CD undo a kubectl edit
+        run: make self-heal
       - name: Verify a second plan proposes no changes
         env:
           TF_CLI_ARGS_plan: '-detailed-exitcode'

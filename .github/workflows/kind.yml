@@ -49,9 +49,9 @@ jobs:
           fi
       - name: Check CEL validations with deprecations treated as errors
         run: |
-          archive=kyverno-cli_v1.19.2_linux_x86_64.tar.gz
-          curl -fsSL --retry 3 "https://github.com/kyverno/kyverno/releases/download/v1.19.2/$archive" -o "$RUNNER_TEMP/$archive"
-          echo "357eaf1df8bc24ddd5a73979fadeaae6a032e8710f11af264229756e4956bf4a  $RUNNER_TEMP/$archive" | sha256sum -c -
+          archive=kyverno-cli_v1.20.0_linux_x86_64.tar.gz
+          curl -fsSL --retry 3 "https://github.com/kyverno/kyverno/releases/download/v1.20.0/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "06b8f3ca7b5626473be8fb4d343ad54ab84e317142766f72420e7d44b80942e2  $RUNNER_TEMP/$archive" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" kyverno
           "$RUNNER_TEMP/kyverno" test tests --warnings-as-errors
       - name: Verify the pre-commit hook checks staged Terraform
@@ -116,7 +116,9 @@ jobs:
           git show "$HELLO_PREVIEW_SHA:scripts/argocd.sh" > scripts/base-argocd.sh
           git show "$HELLO_PREVIEW_SHA:scripts/policy-test.py" > scripts/base-policy-test.py
           bash scripts/base-argocd.sh install
-          python3 -u scripts/base-policy-test.py Enforce
+          mode=$(git show "$HELLO_PREVIEW_SHA:policies/kyverno/no-privileged.yaml" | sed -n 's/^  validationActions: \[\([A-Za-z]*\)\]$/\1/p')
+          python3 -u scripts/base-policy-test.py "$mode"
+          "$RUNNER_TEMP/kyverno" check-legacy-policies --kubeconfig terraform/envs/local-kind/kubeconfig
       - name: Bootstrap Argo CD, log in and verify the Git revision
         env:
           HELLO_PREVIEW_SHA: ${{ github.event.pull_request.head.sha }}
@@ -125,9 +127,15 @@ jobs:
           export KUBECONFIG="$PWD/terraform/envs/local-kind/kubeconfig"
           kubectl -n argocd wait --for=jsonpath='{.status.sync.revision}'="${HELLO_PREVIEW_SHA:-$GITHUB_SHA}" application/kyverno-policies --timeout=300s
           kubectl -n argocd wait --for=jsonpath='{.status.sync.status}'=Synced application/kyverno-policies --timeout=180s
-          remaining=$(kubectl get clusterpolicies.kyverno.io -o name)
-          test -z "$remaining" || { echo "$remaining"; exit 1; }
-          echo "No legacy ClusterPolicy resources remain"
+          "$RUNNER_TEMP/kyverno" check-legacy-policies --kubeconfig "$KUBECONFIG"
+          kubectl -n argocd wait --for=jsonpath='{.status.sync.revision}'=3.10.0 application/kyverno --timeout=300s
+          for component in admission background cleanup reports; do
+            name="kyverno-$component-controller"
+            kubectl -n kyverno rollout status "deployment/$name" --timeout=180s
+            image=$(kubectl -n kyverno get deployment "$name" -o jsonpath='{.spec.template.spec.containers[0].image}')
+            echo "$name $image"
+            [[ $image == *:v1.20.0 ]]
+          done
           count=$(awk '$1 == "replicas:" {print $2}' gitops/apps/hello/deployment.yaml)
           scripts/check-hello.sh "$count" "${HELLO_PREVIEW_SHA:-$GITHUB_SHA}"
       - name: Watch main for the two-replica follow-up PR

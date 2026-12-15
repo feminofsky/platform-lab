@@ -246,8 +246,23 @@ the Audit run reaches its watch step and the promotion PR passes. The
 watcher waits up to 15 minutes for Argo CD and checks the admission denial.
 Revert the promotion through a PR to return to Audit.
 
-Use `policies.kyverno.io/v1` for all Kyverno policies. Sync this migration
-on 1.19.2 and verify the old policies have been pruned before upgrading.
+### Upgrading an existing lab to Kyverno 1.20
+
+Use `policies.kyverno.io/v1` for all Kyverno policies. Fresh labs use the
+current pin automatically. If an older cluster missed the migration, sync
+the [CEL migration revision](https://github.com/feminofsky/platform-lab/commit/e38a84ad08f534f1567d32b41c9f10f4a603707d)
+on 1.19.2 first. Keep the old project permission until Argo has pruned the
+legacy resources. Check the five policy types with the pinned CLI before
+advancing the chart.
+
+```bash
+kyverno check-legacy-policies --kubeconfig terraform/envs/local-kind/kubeconfig
+```
+
+Stop on findings. Migrate any additional resources via Git. The Helm
+pre-upgrade check must pass. See [platform ADR-0004](docs/adr/platform/0004-cel-first.md)
+for rollback guidance.
+
 CI tests changes to the policy set or Kyverno chart on an existing kind
 cluster, then a merge marked `[verify-lab]` tests a clean installation.
 
@@ -256,7 +271,7 @@ cluster, then a merge marked `[verify-lab]` tests a clean installation.
 | Component | Pin |
 | --- | --- |
 | Terraform and Helm in CI | 1.17.3 and 4.3.3 |
-| Kyverno | Chart 3.9.2, controller v1.19.2 |
+| Kyverno | Chart 3.10.0, controller and CI CLI v1.20.0 |
 | Argo CD | Chart 10.20.12, server and CI CLI v3.6.6, Terraform Helm provider 3.3.0 |
 | kind provider | 0.13.0 in the root and module, with [checksums](terraform/envs/local-kind/.terraform.lock.hcl) for Linux amd64 and both Mac architectures |
 | Kubernetes nodes | v1.37.0 by digest |

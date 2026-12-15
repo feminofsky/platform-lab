@@ -55,6 +55,7 @@ case "$1" in
   plan) terraform plan ;;
   apply)
     command -v kubectl >/dev/null || { echo 'kubectl is required' >&2; exit 1; }
+    command -v helm >/dev/null || { echo 'helm is required' >&2; exit 1; }
     # Only auto-approve a fresh lab. Replacements must be reviewed.
     managed=""
     if [[ -f terraform.tfstate ]]; then
@@ -70,6 +71,7 @@ case "$1" in
     else
       terraform apply
     fi
+    "$scripts/cilium.sh" install
     check_nodes
     "$scripts/registry.sh" up
     ;;

@@ -20,12 +20,17 @@ variable "kubeconfig_path" {
 resource "kind_cluster" "this" {
   name            = var.name
   kubeconfig_path = var.kubeconfig_path
-  wait_for_ready  = true
-  node_image      = "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
+  # Nodes stay NotReady until scripts/cilium.sh installs the CNI.
+  wait_for_ready = false
+  node_image     = "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
 
   kind_config {
     kind        = "Cluster"
     api_version = "kind.x-k8s.io/v1alpha4"
+
+    networking {
+      disable_default_cni = true
+    }
 
     node {
       role = "control-plane"

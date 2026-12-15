@@ -19,7 +19,7 @@ spec:
           - resources:
               namespaces: [kube-system, kube-public, kube-node-lease, local-path-storage, argocd, kyverno]
       validate:
-        failureAction: Audit
+        failureAction: Enforce
         message: "Privileged containers are not allowed. Set securityContext.privileged to false or omit it."
         pattern:
           spec:

@@ -123,12 +123,17 @@ only the resources the parent owns. Add new child manifests to that list
 through a PR. Treat changes to this folder as privileged because its
 Applications and AppProjects determine what Argo CD can deploy.
 
+The root first creates the Kyverno namespace and two projects (wave -3),
+then installs [Kyverno](gitops/apps/kyverno.yaml) from Helm (wave -2).
+Application health checks hold later waves until child sync and health succeed.
+The policy project only permits ClusterPolicies from this Git repository.
+
 | Owner | Wave -1 | Wave 0 |
 | --- | --- | --- |
-| root | hello Namespace and AppProject | [hello Application](gitops/apps/hello.yaml) |
+| root | hello Namespace and AppProject, [policies](gitops/apps/kyverno-policies.yaml) | [hello Application](gitops/apps/hello.yaml) |
 | hello | Web content ConfigMap | Service and Deployment |
 
-The child alone manages the [hello workload](gitops/apps/hello/). Its project
+The hello child alone manages the [hello workload](gitops/apps/hello/). Its project
 permits only Deployments, ConfigMaps and Services in the hello namespace
 from this repository. The controller polls main every 30 seconds with up
 to five seconds of jitter. Automatic sync includes self-healing and pruning.
@@ -149,22 +154,60 @@ argument to require that precise Git revision. The check reads Argo status,
 Deployment counts and the HTTP response without requesting a sync.
 `make down` uninstalls Argo CD before destroying kind and the registry.
 
-PR tests pin the root and its child to the proposed commit in a disposable cluster. Normal installs
+PR tests pin the root and its Git children to the proposed commit in a disposable cluster. Normal installs
 follow main. To watch a one-to-two replica change in CI, include
 `[watch-hello]` in the first merge message. Once the push run reaches the
 watch step, merge the scaling PR within 15 minutes. The runner then checks
 both Terraform plans and removes the lab.
+
+## Review Pod policies
+
+After `make argocd`, run `make policy-test` with Python 3. The test checks
+hello, creates a unique scratch namespace and submits one Pod per violation.
+Scheduling gates keep every test Pod off the nodes. It reads PolicyReports by
+Pod UID, replaces admitted fixtures with corrected Pods, verifies all four
+checks for every replacement and removes the namespace. Reports describe
+current objects. The job log preserves the before and after results.
+
+[ClusterPolicies](policies/kyverno/) apply directly to workload Pods. A
+Deployment may be accepted even when a Pod it creates is denied. Exempt
+namespaces are kube-system, kube-public, kube-node-lease, local-path-storage,
+argocd and kyverno. Keep write access to those namespaces restricted.
+
+| Policy | Action | Kubernetes Pod Security Standards |
+| --- | --- | --- |
+| no-privileged | Audit | Baseline Privileged Containers, inherited by Restricted |
+| no-latest | Audit | Additional image versioning control, including implicit latest |
+| require-ownership | Audit | Additional team and cost-centre attribution |
+| require-resources | Audit | Additional CPU and memory requests and limits |
+
+The [PSS reference](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
+defines the privilege rule for regular, init and ephemeral containers.
+Ephemeral containers cannot set resources. The resource rule checks the
+effective requests after Kubernetes defaulting, including requests copied
+from limits.
+
+Start with Audit. Review failures and correct the workloads before promoting
+a rule in its own PR. To observe both stages on one CI cluster, include
+`[watch-policy]` in the Audit merge message. Only merge the promotion after
+the Audit run reaches its watch step and the promotion PR passes. The
+watcher waits up to 15 minutes for Argo CD and checks the admission denial.
+Revert the promotion through a PR to return to Audit.
+
+This disposable lab pins the legacy ClusterPolicy engine. Migrate to
+ValidatingPolicy and retest before upgrading to Kyverno 1.20.
 
 ## Reproducible versions
 
 | Component | Pin |
 | --- | --- |
 | Terraform and Helm in CI | 1.17.3 and 4.3.3 |
+| Kyverno | Chart 3.9.2, controller v1.19.2 |
 | Argo CD | Chart 10.20.12, server and CI CLI v3.6.6, Terraform Helm provider 3.3.0 |
 | kind provider | 0.13.0 in the root and module, with [checksums](terraform/envs/local-kind/.terraform.lock.hcl) for Linux amd64 and both Mac architectures |
 | Kubernetes nodes | v1.37.0 by digest |
 | Registry and smoke image base | Distribution 3 and BusyBox 1.37.0 by multi-architecture digest |
-| [Registry smoke chart](apps/registry-smoke/chart/Chart.yaml) | 0.1.0, stored in Git with no external dependencies |
+| [Registry smoke chart](apps/registry-smoke/chart/Chart.yaml) | 0.1.1, stored in Git with no external dependencies |
 
 Update exact versions and checksums together through a PR. Keep the provider
 lock file committed. Add Helm dependencies with exact versions and commit

@@ -14,6 +14,16 @@ server:
     enabled: false
 configs:
   cm:
+    # Gate later waves on the child Applications completing their own sync.
+    resource.customizations.health.argoproj.io_Application: |
+      local status = obj.status or {}
+      local health = status.health or {}
+      local sync = status.sync or {}
+      if health.status == "Degraded" then return health end
+      if sync.status == "Synced" and health.status == "Healthy" then
+        return { status = "Healthy" }
+      end
+      return { status = "Progressing", message = health.message or "Waiting for child sync" }
     timeout.reconciliation: "30s"
     timeout.reconciliation.jitter: "5s"
   params:

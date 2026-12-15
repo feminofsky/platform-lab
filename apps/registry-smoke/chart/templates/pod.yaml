@@ -6,6 +6,8 @@ kind: Pod
 metadata:
   name: {{ .Release.Name }}
   labels:
+    team: platform
+    cost-centre: lab
     app.kubernetes.io/name: {{ .Chart.Name }}
     helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 spec:

@@ -239,7 +239,7 @@ EOF
   fi
   echo 'NetworkPolicy denied cross-namespace ingress and Hubble recorded the drop.'
   "${k[@]}" -n net-b delete networkpolicy allow-same-namespace --wait=true
-  "${k[@]}" apply -f "$PWD/policies/cilium/http-get-only.yaml"
+  "${k[@]}" apply -f "$PWD/tests/cilium/http-get-only.yaml"
   "${k[@]}" -n net-b wait --for=condition=Valid ciliumnetworkpolicy/http-get-only --timeout=60s
   client_pod client-get GET
   local got

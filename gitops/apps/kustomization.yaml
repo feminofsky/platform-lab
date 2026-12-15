@@ -7,3 +7,5 @@ resources:
   - kyverno-projects.yaml
   - kyverno.yaml
   - kyverno-policies.yaml
+  - cilium-project.yaml
+  - cilium-policies.yaml

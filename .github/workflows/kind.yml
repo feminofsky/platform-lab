@@ -96,10 +96,10 @@ jobs:
         env:
           HELLO_TIMEOUT: '900'
         run: scripts/check-hello.sh 2
-      - name: Verify root ownership and watch Argo CD undo a kubectl edit
-        run: make self-heal
       - name: Verify Kyverno admission, review PolicyReports and retest fixes
         run: make policy-test
+      - name: Verify root ownership and watch Argo CD undo a kubectl edit
+        run: make self-heal
       - name: Watch main for policy promotion and verify rejection
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[watch-policy]')
         run: |

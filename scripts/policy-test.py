@@ -73,7 +73,10 @@ def verify(namespace, pods, corrected):
         if observed == wanted:
             break
         if time.monotonic() >= deadline:
-            raise RuntimeError(f"PolicyReport mismatch in {namespace}: wanted {wanted}, got {observed}")
+            for key, expected in wanted.items():
+                if observed.get(key) != expected:
+                    print(namespace, *key, "expected", expected, "got", observed.get(key))
+            raise RuntimeError(f"PolicyReport mismatch in {namespace}")
         time.sleep(3)
     for name, uid in pods.items():
         print(f"PolicyReport {namespace}/{name} {uid}",
@@ -89,6 +92,8 @@ def main(mode):
         if action != (mode if name == "no-privileged" else "Audit"):
             raise RuntimeError(f"Unexpected action for {name}")
     hello = get("pods", "-n", "hello", "-l", "app=hello")["items"]
+    # A Pod removed by the self-heal demo can still appear during graceful deletion.
+    hello = [pod for pod in hello if not pod["metadata"].get("deletionTimestamp")]
     if not hello:
         raise RuntimeError("Missing hello workload")
     verify("hello", {p["metadata"]["name"]: p["metadata"]["uid"] for p in hello}, True)

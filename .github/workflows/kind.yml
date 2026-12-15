@@ -89,6 +89,8 @@ jobs:
           kubectl --kubeconfig terraform/envs/local-kind/kubeconfig -n kube-public \
             get configmap local-registry-hosting -o yaml | grep -F 'localhost:5001'
           make smoke
+      - name: Verify Kubernetes and Cilium policy drops and Hubble records them
+        run: make net-policy
       - name: Install verified Argo CD CLI
         run: |
           curl -fsSL --retry 3 https://github.com/argoproj/argo-cd/releases/download/v3.6.6/argocd-linux-amd64 -o "$RUNNER_TEMP/argocd"

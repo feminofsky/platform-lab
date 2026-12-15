@@ -14,7 +14,7 @@ init() {
 
 case "${1:-}" in
   ui)
-    exec "${server[@]}" port-forward --address 127.0.0.1 svc/argocd-server 8080:443
+    exec "${server[@]}" port-forward --address 127.0.0.1 svc/argocd-server 9090:443
     ;;
   destroy)
     if [[ -f terraform/envs/local-argocd/terraform.tfstate ]]; then
@@ -100,7 +100,7 @@ fi
 "${server[@]}" wait --for=jsonpath='{.status.operationState.phase}'=Succeeded application/root --timeout=300s
 "${server[@]}" wait --for=jsonpath='{.status.health.status}'=Healthy application/root --timeout=300s
 "${cli[@]}" app wait root --health --sync --timeout 300
-for app in kyverno kyverno-policies hello; do
+for app in kyverno kyverno-policies cilium-policies hello; do
   "${cli[@]}" app wait "$app" --health --sync --timeout 300
 done
 "${k[@]}" wait --for=jsonpath='{.status.conditionStatus.ready}'=true \

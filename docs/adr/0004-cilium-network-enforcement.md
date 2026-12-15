@@ -17,15 +17,16 @@ keeps kind-specific settings out of shared workload templates.
 Disable kind's default CNI and install Cilium 1.20.5 from
 `oci://quay.io/cilium/charts/cilium` before waiting for nodes. Enable Hubble
 in the agent, plus Hubble relay and Hubble UI. Enforce portable rules
-through the Kubernetes NetworkPolicy API. Keep Cilium-only rules, such as
-HTTP method and path checks, in [policies/cilium/](../../policies/cilium/).
-The network check applies those rules. Workload charts do not. Leave
-kube-proxy in place.
+through the Kubernetes NetworkPolicy API. Leave kube-proxy in place.
 
 Keep the local values in [platform/cilium/values.yaml](../../platform/cilium/values.yaml)
-and the install in the cluster bootstrap script. Do not manage Cilium with
-Argo CD: the nodes are not Ready until the CNI is up. Run one operator replica
-on this 8 GiB lab.
+and the install in the cluster bootstrap script. Do not manage the Cilium
+installation with Argo CD: the nodes are not Ready until the CNI is up. Do
+manage CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy with Argo CD,
+from [policies/cilium/](../../policies/cilium/), the same way Kyverno policies
+are managed. Workload charts do not contain those rules. The HTTP check
+fixture stays in [tests/cilium/](../../tests/cilium/) because its namespaces
+exist only while that check runs. Run one operator replica on this 8 GiB lab.
 
 ## Alternatives
 

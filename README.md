@@ -103,10 +103,15 @@ make hubble-ui
 server, applies a Kubernetes NetworkPolicy that allows ingress only from the
 server's own namespace, and checks that the client then fails. It then
 removes that policy and applies the
-[Cilium HTTP policy](policies/cilium/http-get-only.yaml), which allows
+[Cilium HTTP check](tests/cilium/http-get-only.yaml), which allows
 `GET /` from the client namespace and denies other methods. Hubble on the
 server's node must show both drops. The check deletes both namespaces when
 it finishes.
+
+Argo CD Application `cilium-policies` syncs
+[policies/cilium/](policies/cilium/). Add a CiliumNetworkPolicy or
+CiliumClusterwideNetworkPolicy there and list it in the kustomization. The
+HTTP check is not in that directory: its namespaces exist only for the check.
 
 `make hubble-ui` prints a loopback URL and forwards Hubble UI there. It uses
 port 12000 when that port is free. Leave the command running. Stop it with
@@ -128,7 +133,7 @@ Open the UI by keeping this command running in a terminal.
 make argocd-ui
 ```
 
-Visit [https://127.0.0.1:8080](https://127.0.0.1:8080). The disposable lab
+Visit [https://127.0.0.1:9090](https://127.0.0.1:9090). The disposable lab
 uses a self-signed certificate. The UI service is ClusterIP with no Ingress.
 Stop the tunnel with Ctrl+C. For this lab only, obtain the initial password
 locally in a private terminal and sign in as `admin`. Keep it out of logs.
@@ -136,7 +141,7 @@ locally in a private terminal and sign in as `admin`. Keep it out of logs.
 ```sh
 export KUBECONFIG="$PWD/terraform/envs/local-kind/kubeconfig"
 argocd admin initial-password -n argocd
-argocd login 127.0.0.1:8080 --username admin --insecure
+argocd login 127.0.0.1:9090 --username admin --insecure
 argocd app get root
 argocd app get hello
 ```

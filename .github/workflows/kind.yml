@@ -108,9 +108,10 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Test the base revision before an in-place policy or chart change
         if: github.event_name == 'pull_request'
-        env:
-          HELLO_PREVIEW_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          # The merge commit's first parent is the precise base used by this run.
+          HELLO_PREVIEW_SHA=$(git rev-parse HEAD^1)
+          export HELLO_PREVIEW_SHA
           if git diff --quiet "$HELLO_PREVIEW_SHA" HEAD -- policies/kyverno gitops/apps/kyverno.yaml; then exit 0; fi
           git show "$HELLO_PREVIEW_SHA:scripts/argocd.sh" > scripts/base-argocd.sh
           git show "$HELLO_PREVIEW_SHA:scripts/policy-test.py" > scripts/base-policy-test.py

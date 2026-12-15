@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help validate plan up status smoke argocd argocd-ui self-heal policy-test down hooks
+.PHONY: help validate plan up status smoke argocd argocd-ui self-heal policy-test net-policy hubble-ui down hooks
 
 help:
-	@echo "make validate | plan | up | status | smoke | argocd | argocd-ui | self-heal | policy-test | down | hooks"
+	@echo "make validate | plan | up | status | smoke | argocd | argocd-ui | self-heal | policy-test | net-policy | hubble-ui | down | hooks"
 
 up:
 	@bash scripts/cluster.sh apply
@@ -36,3 +36,9 @@ self-heal:
 
 policy-test:
 	@python3 -u scripts/policy-test.py "$$(awk '$$1 == "failureAction:" {print $$2}' policies/kyverno/no-privileged.yaml)"
+
+net-policy:
+	@bash scripts/cilium.sh prove
+
+hubble-ui:
+	@bash scripts/cilium.sh ui

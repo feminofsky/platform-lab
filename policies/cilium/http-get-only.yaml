@@ -1,0 +1,25 @@
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: http-get-only
+  namespace: net-b
+spec:
+  description: Allow HTTP GET / from net-a clients. Other methods are denied.
+  endpointSelector:
+    matchLabels:
+      app: server
+  ingress:
+    - fromEntities:
+        - host
+    - fromEndpoints:
+        - matchLabels:
+            app: client
+            k8s:io.kubernetes.pod.namespace: net-a
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+          rules:
+            http:
+              - method: GET
+                path: "^/$"

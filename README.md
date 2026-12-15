@@ -8,9 +8,9 @@ and be torn down cleanly.
 ## Run the four-node lab
 
 From the repository root, run **`make up`**. With the prerequisites below
-in place, one command initialises Terraform, creates the cluster, waits for
-all four nodes, verifies the simulated GPU label and connects a private
-loopback registry on `localhost:5001`.
+in place, one command initialises Terraform, creates the cluster, installs
+Cilium, waits for all four nodes, verifies the simulated GPU label and
+connects a private loopback registry on `localhost:5001`.
 
 | Node | Role | Accelerator label |
 | --- | --- | --- |
@@ -86,6 +86,31 @@ A fresh lab is created automatically. Terraform asks for approval before
 replacing an existing cluster. Keep the same checkout for setup and teardown.
 State files, backups, kubeconfig and plan output may contain client keys.
 Keep them private.
+
+## Network policy and traffic
+
+`make up` installs [Cilium 1.20.5](docs/adr/0004-cilium-network-enforcement.md)
+as the only CNI and turns Hubble on. kind's default CNI is disabled, so the
+nodes stay NotReady until that install finishes. kube-proxy stays in place.
+Workload charts do not mention Cilium.
+
+```sh
+make net-policy
+make hubble-ui
+```
+
+`make net-policy` creates two namespaces, checks that a client can reach a
+server, applies a Kubernetes NetworkPolicy that allows ingress only from the
+server's own namespace, and checks that the client then fails. It then
+removes that policy and applies the
+[Cilium HTTP policy](policies/cilium/http-get-only.yaml), which allows
+`GET /` from the client namespace and denies other methods. Hubble on the
+server's node must show both drops. The check deletes both namespaces when
+it finishes.
+
+`make hubble-ui` prints a loopback URL and forwards Hubble UI there. It uses
+port 12000 when that port is free. Leave the command running. Stop it with
+Ctrl+C. The UI is HTTP and is not exposed outside the machine.
 
 ## Bootstrap the root Application
 
@@ -206,6 +231,7 @@ ValidatingPolicy and retest before upgrading to Kyverno 1.20.
 | Argo CD | Chart 10.20.12, server and CI CLI v3.6.6, Terraform Helm provider 3.3.0 |
 | kind provider | 0.13.0 in the root and module, with [checksums](terraform/envs/local-kind/.terraform.lock.hcl) for Linux amd64 and both Mac architectures |
 | Kubernetes nodes | v1.37.0 by digest |
+| Cilium | Chart 1.20.5 from `oci://quay.io/cilium/charts/cilium`, Hubble relay and UI enabled |
 | Registry and smoke image base | Distribution 3 and BusyBox 1.37.0 by multi-architecture digest |
 | [Registry smoke chart](apps/registry-smoke/chart/Chart.yaml) | 0.1.1, stored in Git with no external dependencies |
 
@@ -223,9 +249,9 @@ their generated `Chart.lock` when introducing external charts.
 | `terraform/envs/local-argocd/` | Helm provider bound to the local kind context |
 | `gitops/` | Bootstrap manifests and the hello workload |
 | `clusters/` | Per-cluster GitOps entry points |
-| `platform/` | Argo CD, Helm releases and shared services |
+| `platform/` | Cilium values, Argo CD, Helm releases and shared services |
 | `apps/` | Sample workloads and their deployment manifests |
-| `policies/` | Kyverno admission rules and Cosign verification policies |
+| `policies/` | Kyverno admission rules, Cilium network policies, and Cosign verification policies |
 | `tests/` | Checks for permitted and rejected deployments |
 | `scripts/` | Workstation setup and lab utilities |
 | `docs/adr/` | Architecture decision records |

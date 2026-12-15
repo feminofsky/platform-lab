@@ -1,0 +1,41 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: pod-validation
+policies:
+  - ../../policies/kyverno/no-privileged.yaml
+  - ../../policies/kyverno/no-latest.yaml
+  - ../../policies/kyverno/require-resources.yaml
+resources:
+  - pods.yaml
+results:
+  - policy: no-privileged
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [versioned, digest, bare, latest-digest]
+    result: pass
+  - policy: no-privileged
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [privileged, bad-init, bad-debug]
+    result: fail
+  - policy: no-latest
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [versioned, digest, privileged]
+    result: pass
+  - policy: no-latest
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [bare, latest-digest, bad-init, bad-debug]
+    result: fail
+  - policy: require-resources
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [versioned]
+    result: pass
+  - policy: require-resources
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [digest, bare, latest-digest, privileged, bad-init, bad-debug]
+    result: fail

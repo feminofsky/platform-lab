@@ -124,8 +124,8 @@ def verify(namespace, pods, corrected):
             for result in report.get("results", []):
                 key = (uid, result["policy"])
                 if key in wanted:
-                    if key[1] == OWNERSHIP and result["source"] != "KyvernoValidatingPolicy":
-                        raise RuntimeError("Ownership result must come from the CEL engine")
+                    if result["source"] != "KyvernoValidatingPolicy":
+                        raise RuntimeError(f"Expected a CEL result for {key}, got {result['source']}")
                     observed[key] = result["result"]
         if observed == wanted:
             break
@@ -141,19 +141,14 @@ def verify(namespace, pods, corrected):
 
 
 def main(mode):
-    if mode not in ("Audit", "Enforce"):
-        raise ValueError("Supply Audit or Enforce")
+    if mode not in ("Audit", "Deny"):
+        raise ValueError("Supply Audit or Deny")
     for name in POLICIES:
-        if name == OWNERSHIP:
-            policy = get("validatingpolicies.policies.kyverno.io", name)
-            if policy["spec"]["validationActions"] != ["Audit"]:
-                raise RuntimeError("Ownership must remain in Audit")
-            print(name, "CEL Audit")
-            continue
-        action = get("clusterpolicy", name)["spec"]["rules"][0]["validate"]["failureAction"]
-        print(name, action)
-        if action != (mode if name == "no-privileged" else "Audit"):
-            raise RuntimeError(f"Unexpected action for {name}")
+        policy = get("validatingpolicies.policies.kyverno.io", name)
+        actions = policy["spec"]["validationActions"]
+        if actions != [mode if name == "no-privileged" else "Audit"]:
+            raise RuntimeError(f"Unexpected action for {name}: {actions}")
+        print(name, "CEL", actions[0])
     hello = get("pods", "-n", "hello", "-l", "app=hello")["items"]
     # A Pod removed by the self-heal demo can still appear during graceful deletion.
     hello = [pod for pod in hello if not pod["metadata"].get("deletionTimestamp")]
@@ -165,13 +160,13 @@ def main(mode):
         check_overrides()
         bad = {}
         for name in POLICIES:
-            uid = create(name, False, mode == "Enforce")
+            uid = create(name, False, mode == "Deny")
             if uid:
                 bad[name] = uid
         verify(NAMESPACE, bad, False)
         print("Replacing the admitted fixtures with corrected Pods")
         subprocess.run([*K, "-n", NAMESPACE, "delete", "pod", *bad, "--timeout=60s"], check=True)
-        fixed = {name: create(name, True, mode == "Enforce") for name in POLICIES}
+        fixed = {name: create(name, True, mode == "Deny") for name in POLICIES}
         verify(NAMESPACE, fixed, True)
     finally:
         subprocess.run([*K, "delete", "namespace", NAMESPACE, "--timeout=90s"], check=True)

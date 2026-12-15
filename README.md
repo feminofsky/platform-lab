@@ -151,7 +151,7 @@ Applications and AppProjects determine what Argo CD can deploy.
 The root first creates the Kyverno namespace and two projects (wave -3),
 then installs [Kyverno](gitops/apps/kyverno.yaml) from Helm (wave -2).
 Application health checks hold later waves until child sync and health succeed.
-The policy project permits ClusterPolicy and ValidatingPolicy resources from this Git repository.
+The policy project deploys ValidatingPolicy and MutatingPolicy from this repository.
 
 | Owner | Wave -1 | Wave 0 |
 | --- | --- | --- |
@@ -201,7 +201,7 @@ argocd and kyverno. Keep write access to those namespaces restricted.
 
 | Policy | Action | Kubernetes Pod Security Standards |
 | --- | --- | --- |
-| no-privileged | Enforce | Baseline Privileged Containers, inherited by Restricted |
+| no-privileged | Deny | Baseline Privileged Containers, inherited by Restricted |
 | no-latest | Audit | Additional image versioning control, including implicit latest |
 | require-ownership-cel | Audit | Additional team and cost-centre attribution |
 | require-resources | Audit | Additional CPU and memory requests and limits |
@@ -212,12 +212,10 @@ requests of `50m` CPU and `64Mi` memory per regular and init container.
 It fills missing fields only. Supply limits explicitly. A missing limit
 still triggers a resource finding.
 
-Run `kyverno test tests/ownership` with CLI 1.19.2 to compare the original
-pattern and CEL against six identical inputs before mutation. Only CEL
-runs the ownership check in the cluster. The live test removes a label
-after creation to demonstrate an Audit failure. See
-[platform ADR-0003](docs/adr/platform/0003-choosing-kyverno-policy-types.md)
-for the comparison and upgrade decision.
+Run `kyverno test tests --warnings-as-errors` with the pinned CLI. These
+fixtures exercise raw Pod input before mutation. The live test also removes
+a label after creation to demonstrate an Audit failure. See
+[platform ADR-0004](docs/adr/platform/0004-cel-first.md) for the CEL decision.
 
 The [PSS reference](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
 defines the privilege rule for regular, init and ephemeral containers.
@@ -239,8 +237,10 @@ the Audit run reaches its watch step and the promotion PR passes. The
 watcher waits up to 15 minutes for Argo CD and checks the admission denial.
 Revert the promotion through a PR to return to Audit.
 
-Migrate the remaining legacy checks to ValidatingPolicy and the defaults
-to MutatingPolicy before upgrading to Kyverno 1.20.
+Use `policies.kyverno.io/v1` for all Kyverno policies. Sync this migration
+on 1.19.2 and verify the old policies have been pruned before upgrading.
+CI tests changes to the policy set or Kyverno chart on an existing kind
+cluster, then a merge marked `[verify-lab]` tests a clean installation.
 
 ## Reproducible versions
 

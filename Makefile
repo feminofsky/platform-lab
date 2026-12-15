@@ -35,7 +35,7 @@ self-heal:
 	@bash scripts/self-heal.sh
 
 policy-test:
-	@python3 -u scripts/policy-test.py "$$(awk '$$1 == "failureAction:" {print $$2}' policies/kyverno/no-privileged.yaml)"
+	@python3 -u scripts/policy-test.py "$$(sed -n 's/^  validationActions: \[\([A-Za-z]*\)\]$$/\1/p' policies/kyverno/no-privileged.yaml)"
 
 net-policy:
 	@bash scripts/cilium.sh prove

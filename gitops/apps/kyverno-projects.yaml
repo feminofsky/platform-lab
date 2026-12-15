@@ -46,6 +46,8 @@ spec:
     - group: kyverno.io
       kind: ClusterPolicy
     - group: policies.kyverno.io
+      kind: MutatingPolicy
+    - group: policies.kyverno.io
       kind: ValidatingPolicy
   namespaceResourceBlacklist:
     - group: "*"

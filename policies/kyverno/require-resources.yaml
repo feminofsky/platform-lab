@@ -1,41 +1,31 @@
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
   name: require-resources
   annotations:
-    pod-policies.kyverno.io/autogen-controllers: none
     platform-lab.dev/pod-security-standard: "Outside Kubernetes PSS / capacity management"
     policies.kyverno.io/description: "Set CPU and memory requests and limits on every application and init container."
 spec:
-  background: true
-  rules:
-    - name: check-resources
-      match:
-        any:
-          - resources:
-              kinds: [Pod]
-      exclude:
-        any:
-          - resources:
-              namespaces: [kube-system, kube-public, kube-node-lease, local-path-storage, argocd, kyverno]
-      validate:
-        failureAction: Audit
-        message: "Set CPU and memory requests and limits on every application and init container."
-        pattern:
-          spec:
-            containers:
-              - resources:
-                  requests:
-                    cpu: "?*"
-                    memory: "?*"
-                  limits:
-                    cpu: "?*"
-                    memory: "?*"
-            =(initContainers):
-              - resources:
-                  requests:
-                    cpu: "?*"
-                    memory: "?*"
-                  limits:
-                    cpu: "?*"
-                    memory: "?*"
+  validationActions: [Audit]
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchConditions:
+    - name: workload-namespace
+      expression: >-
+        !(object.metadata.namespace in ['kube-system', 'kube-public', 'kube-node-lease',
+        'local-path-storage', 'argocd', 'kyverno'])
+  validations:
+    - expression: >-
+        (object.spec.containers + object.spec.?initContainers.orValue([])).all(c,
+          has(c.resources) && has(c.resources.requests) && has(c.resources.limits) &&
+          ['cpu', 'memory'].all(key, key in c.resources.requests && key in c.resources.limits))
+      message: "Set CPU and memory requests and limits on every application and init container."

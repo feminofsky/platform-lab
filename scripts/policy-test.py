@@ -91,7 +91,10 @@ def check_overrides():
     check_defaults(admitted, {"team": "imaging", "cost-centre": "lab"})
     app, sidecar = admitted["spec"]["containers"]
     init = admitted["spec"]["initContainers"][0]
-    if (app["resources"] != original
+    for container in (app, sidecar, init):
+        print("Admitted", container["name"], container.get("resources"))
+    if ([app["name"], sidecar["name"], init["name"]] != ["sample", "sidecar", "init"]
+            or app["resources"] != original
             or sidecar["resources"]["requests"] != {"cpu": "15m", "memory": "64Mi"}
             or init["resources"]["requests"] != {"cpu": "50m", "memory": "8Mi"}):
         raise RuntimeError("Expected only missing requests to change on regular and init containers")

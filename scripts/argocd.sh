@@ -30,6 +30,7 @@ esac
 
 command -v argocd >/dev/null || { echo 'Install the Argo CD CLI first.' >&2; exit 1; }
 "${k[@]}" get nodes >/dev/null
+bash scripts/cluster.sh trust
 init
 if [[ -f terraform/envs/local-argocd/terraform.tfstate ]]; then
   "${tf[@]}" apply
@@ -112,6 +113,7 @@ done
   validatingpolicies.policies.kyverno.io/require-ownership-cel \
   generatingpolicies.policies.kyverno.io/team-baseline \
   mutatingpolicies.policies.kyverno.io/default-pod-settings --timeout=120s
+"${k[@]}" wait --for=jsonpath='{.status.conditionStatus.ready}'=true imagevalidatingpolicies.policies.kyverno.io/local-image-signatures --timeout=120s
 for ns in team-a team-b; do
   for obj in networkpolicy/default-deny networkpolicy/allow-dns resourcequota/team-quota limitrange/team-defaults rolebinding/team-developers; do
     "${k[@]}" -n "$ns" wait --for=create "$obj" --timeout=120s

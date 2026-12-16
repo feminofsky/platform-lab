@@ -7,6 +7,8 @@ cd "$scripts/../terraform/envs/local-kind"
 # Keep provider cleanup away from the default kubeconfig. Preserve access
 # to Docker's context files even when using a private HOME.
 export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.docker}"
+export LAB_KEYS="$HOME/.config/platform-lab/cosign"
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then LAB_KEYS="${RUNNER_TEMP:?}/lab-cosign"; fi
 export HOME="$PWD/.lab-home"
 export KUBECONFIG="$PWD/kubeconfig"
 mkdir -p "$HOME"
@@ -27,11 +29,11 @@ check_nodes() {
 
 case "${1:-}" in
   status) check_nodes; exit 0 ;;
-  validate|plan|apply|destroy|smoke) ;;
-  *) echo 'Expected validate, plan, apply, status, smoke or destroy' >&2; exit 2 ;;
+  validate|plan|apply|destroy|smoke|trust|image-test) ;;
+  *) echo 'Expected validate, plan, apply, status, smoke, trust, image-test or destroy' >&2; exit 2 ;;
 esac
 
-if [[ $1 != smoke ]]; then
+if [[ $1 != smoke && $1 != trust && $1 != image-test ]]; then
   terraform fmt -check -recursive ../..
   terraform init -input=false -lockfile=readonly
   terraform validate
@@ -75,7 +77,7 @@ case "$1" in
     check_nodes
     "$scripts/registry.sh" up
     ;;
-  smoke) "$scripts/registry.sh" smoke ;;
+  smoke|trust|image-test) "$scripts/registry.sh" "$1" ;;
   destroy)
     terraform destroy
     "$scripts/registry.sh" down

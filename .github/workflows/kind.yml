@@ -86,6 +86,12 @@ jobs:
           done
           echo "Unexpected worker 3 taints: $taints"
           exit 1
+      - name: Install pinned Cosign for the disposable registry
+        run: |
+          curl -fsSL --retry 3 https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64 -o "$RUNNER_TEMP/cosign"
+          echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  $RUNNER_TEMP/cosign" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/cosign"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Reuse the registry and run an image pulled from localhost:5001
         run: |
           id=$(docker inspect -f '{{.Id}}' platform-lab-registry)
@@ -147,6 +153,8 @@ jobs:
         env:
           HELLO_TIMEOUT: '900'
         run: scripts/check-hello.sh 2
+      - name: Verify signed and unsigned registry images against the Git policy
+        run: make image-test
       - name: Verify Kyverno admission, review PolicyReports and retest fixes
         run: make policy-test
       - name: Verify generated team resources, drift repair, DNS, isolation and quota rejection
@@ -168,6 +176,9 @@ jobs:
           kubectl -n argocd get applications -o custom-columns='APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,ERROR:.status.conditions[*].message,OP:.status.operationState.message' || true
           kubectl -n argocd get applications -o json | jq -r '.items[].status.operationState.syncResult.resources[]? | select(.status == "SyncFailed") | .message' || true
           kubectl -n kyverno get pods || true
+          kubectl get imagevalidatingpolicies.policies.kyverno.io -o json | jq '.items[] | {name: .metadata.name, status: .status.conditionStatus}' || true
+          kubectl -n kyverno logs deployment/kyverno-admission-controller -c kyverno --tail=300 |
+            grep -Ei 'local-image-signatures|localhost:5001' | tail -10 || true
           kubectl get validatingpolicies.policies.kyverno.io,mutatingpolicies.policies.kyverno.io,generatingpolicies.policies.kyverno.io || true
           kubectl get validatingpolicies.policies.kyverno.io,mutatingpolicies.policies.kyverno.io,generatingpolicies.policies.kyverno.io -o json | jq '.items[] | {name: .metadata.name, status: .status.conditionStatus}' || true
           kubectl get networkpolicies,resourcequotas,limitranges,rolebindings -A | grep -E "^team-(a|b) " || true
@@ -185,6 +196,7 @@ jobs:
       - name: Destroy and verify cleanup
         if: always()
         run: |
+          rm -f "$RUNNER_TEMP"/lab-cosign/{cosign.key,cosign.pub,passphrase}
           # The provider stores client credentials in state. Keep destroy output private.
           if test -f terraform/envs/local-kind/terraform.tfstate; then
             make down > /dev/null

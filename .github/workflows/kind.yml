@@ -142,7 +142,10 @@ jobs:
           for component in admission background cleanup reports; do
             name="kyverno-$component-controller"
             kubectl -n kyverno rollout status "deployment/$name" --timeout=180s
-            image=$(kubectl -n kyverno get deployment "$name" -o jsonpath='{.spec.template.spec.containers[0].image}')
+            container=controller
+            if [[ "$component" == admission ]]; then container=kyverno; fi
+            image=$(kubectl -n kyverno get deployment "$name" -o json |
+              jq -er --arg c "$container" '.spec.template.spec.containers[] | select(.name == $c) | .image')
             echo "$name $image"
             [[ $image == *:v1.20.0 ]]
           done

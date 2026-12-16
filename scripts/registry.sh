@@ -71,15 +71,20 @@ fi
 
 repo=platform-lab/registry-smoke
 build() {
-  local tag=$1 digest
+  local tag=$1 digest pushed output
   shift
   docker build "$@" -t "$address/$repo:$tag" "$root/apps/registry-smoke/image" >&2
-  docker push "$address/$repo:$tag" >&2
+  output=$(docker push "$address/$repo:$tag" 2>&1) || { echo "$output" >&2; exit 1; }
+  echo "$output" >&2
+  pushed=$(echo "$output" |
+    awk '/digest: sha256:/ {for(i=1;i<=NF;i++) if($i=="digest:") print $(i+1)}')
   digest=$(curl --noproxy '*' -fsSI \
     -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
     "$api/$repo/manifests/$tag" |
     awk 'tolower($1) == "docker-content-digest:" { sub(/\r$/, "", $2); print $2 }')
   [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]] || { echo 'Registry did not return a digest.' >&2; exit 1; }
+  # A second Docker context can own the same host port. Only sign our own build.
+  [[ "$pushed" == "$digest" ]] || { echo "Push and registry digests disagree. Check port 5001." >&2; exit 1; }
   echo "$address/$repo@$digest"
 }
 

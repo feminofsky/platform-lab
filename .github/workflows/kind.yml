@@ -3,18 +3,36 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: platform-lab-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  lifecycle:
-    # An opt-in merge message keeps this same cluster alive for a follow-up PR.
-    if: >-
-      github.event_name == 'pull_request' ||
-      contains(github.event.head_commit.message, '[verify-lab]') ||
-      contains(github.event.head_commit.message, '[watch-hello]') ||
-      contains(github.event.head_commit.message, '[watch-policy]')
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Validate Argo projects, manifests and test scripts
+        id: scope
+        run: |
+          python3 -m pip install --only-binary=:all: PyYAML==6.0.3
+          python3 scripts/pr-check.py
+          kubectl kustomize policies/kyverno | python3 scripts/check-policy-apis.py
+
+  cluster:
+    needs: validate
+    if: needs.validate.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -191,6 +209,9 @@ jobs:
           export KUBECONFIG="$PWD/terraform/envs/local-kind/kubeconfig"
           kubectl -n argocd get applications -o custom-columns='APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,ERROR:.status.conditions[*].message,OP:.status.operationState.message' || true
           kubectl -n argocd get applications -o json | jq -r '.items[].status.operationState.syncResult.resources[]? | select(.status == "SyncFailed") | .message' || true
+          kubectl -n argocd get applicationsets -o custom-columns='SET:.metadata.name,DETAIL:.status.conditions[*].message' || true
+          kubectl get pods,jobs -A -l service -o wide || true
+          kubectl -n argocd get applications -l platform-lab.dev/catalog -o json | jq '.items[] | {app:.metadata.name, results:.status.operationState.syncResult.resources}' || true
           kubectl -n kyverno get pods || true
           kubectl get imagevalidatingpolicies.policies.kyverno.io -o json | jq '.items[] | {name: .metadata.name, status: .status.conditionStatus}' || true
           kubectl -n kyverno logs deployment/kyverno-admission-controller -c kyverno --tail=300 |
@@ -221,3 +242,23 @@ jobs:
           test -z "$nodes"
           registry=$(docker ps -aq --filter 'name=^/platform-lab-registry$')
           test -z "$registry"
+
+  # Keep the protected check present on every PR, even when no cluster is needed.
+  lifecycle:
+    needs: [validate, cluster]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require each applicable result
+        env:
+          VALIDATION: ${{ needs.validate.result }}
+          FULL: ${{ needs.validate.outputs.full }}
+          CLUSTER: ${{ needs.cluster.result }}
+        run: |
+          test "$VALIDATION" = success
+          case "$FULL" in
+            true) test "$CLUSTER" = success ;;
+            false) test "$CLUSTER" = skipped ;;
+            *) exit 1 ;;
+          esac

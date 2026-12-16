@@ -1,0 +1,122 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: team-a-services
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/feminofsky/platform-lab-gitops.git
+        revision: main
+        requeueAfterSeconds: 60
+        directories:
+          - path: "teams/team-a/*/*"
+  template:
+    metadata:
+      name: '{{ index .path.segments 2 }}-{{ .path.basename }}'
+      labels:
+        platform-lab.dev/catalog: team-a-services
+    spec:
+      project: team-a-services
+      source:
+        repoURL: https://github.com/feminofsky/platform-lab-gitops.git
+        targetRevision: main
+        path: '{{ .path.path }}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{ index .path.segments 2 }}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - FailOnSharedResource=true
+        retry:
+          limit: 4
+          backoff: {duration: 5s, factor: 2, maxDuration: 45s}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: team-b-services
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/feminofsky/platform-lab-gitops.git
+        revision: main
+        requeueAfterSeconds: 60
+        directories:
+          - path: "teams/team-b/*/*"
+  template:
+    metadata:
+      name: '{{ index .path.segments 2 }}-{{ .path.basename }}'
+      labels:
+        platform-lab.dev/catalog: team-b-services
+    spec:
+      project: team-b-services
+      source:
+        repoURL: https://github.com/feminofsky/platform-lab-gitops.git
+        targetRevision: main
+        path: '{{ .path.path }}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{ index .path.segments 2 }}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - FailOnSharedResource=true
+        retry:
+          limit: 4
+          backoff: {duration: 5s, factor: 2, maxDuration: 45s}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: platform-services
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/feminofsky/platform-lab-gitops.git
+        revision: main
+        requeueAfterSeconds: 60
+        directories:
+          - path: "platform/*"
+  template:
+    metadata:
+      name: 'platform-tools-{{ .path.basename }}'
+      labels:
+        platform-lab.dev/catalog: platform-services
+    spec:
+      project: platform-services
+      source:
+        repoURL: https://github.com/feminofsky/platform-lab-gitops.git
+        targetRevision: main
+        path: '{{ .path.path }}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: 'platform-tools'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - FailOnSharedResource=true
+        retry:
+          limit: 4
+          backoff: {duration: 5s, factor: 2, maxDuration: 45s}

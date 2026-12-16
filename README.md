@@ -192,9 +192,40 @@ follow main. To watch a one-to-two replica change in CI, include
 watch step, merge the scaling PR within 15 minutes. The runner then checks
 both Terraform plans and removes the lab.
 
+## Deploy team services through Argo CD
+
+Bootstrap once with `make up` and `make argocd`. The registry setup signs
+the demo API image if a verified copy is missing. After bootstrap, open a
+PR in [platform-lab-gitops](https://github.com/feminofsky/platform-lab-gitops).
+A merge into its main branch is all a developer needs to deploy.
+
+The root Application owns the approved namespaces and AppProjects in wave 1
+and three [ApplicationSets](gitops/apps/catalog-sets.yaml) in wave 2.
+Each Git directory generator polls every 60 seconds. Each service syncs,
+prunes and self-heals independently. Its unprivileged PostSync Job resolves
+its own Service through DNS. The API uses the local signed image at admission.
+
+| GitOps path | Permitted destinations | Applications in the example |
+| --- | --- | --- |
+| `teams/team-a/<namespace>/<service>` | team-a, team-a-research | api, web, notebooks |
+| `teams/team-b/<namespace>/<service>` | team-b | portal |
+| `platform/<service>` | platform-tools | status |
+
+To add a namespace, add its `platform/team` label in the namespace manifests
+and its exact destination in [catalog-projects.yaml](gitops/apps/catalog-projects.yaml).
+A new team also needs a fixed-project generator. Update the catalog checks in
+the workload repo after the platform PR. Keep the projects and generators
+under platform ownership. Workload projects cannot create namespaces, change
+policy, grant access or install another ApplicationSet. Repository writers
+can edit all teams' folders. Assign team reviewers before delegating writes.
+
+Argo CD deploys workloads. Full CI runs the deliberate admission failures,
+cross-team Hubble probe, quota and drift checks on a disposable cluster.
+The Make targets below are optional diagnostics, never deployment steps.
+
 ## Check local image signatures
 
-Run `make up`, `make argocd`, then `make image-test`. On first use, Cosign
+To repeat the signature test locally, run `make image-test` after bootstrap. On first use, Cosign
 prompts for a passphrase. Use a non-empty one and keep it outside Git.
 The encrypted key stays under `~/.config/platform-lab/cosign/` across
 rebuilds. CI generates an independent pair under the runner's temporary
@@ -244,7 +275,7 @@ Add a labelled Namespace through a PR. Wait for all five objects before
 deploying workloads because generation is asynchronous. Keep the generated
 objects out of Argo CD manifests so Kyverno alone repairs drift.
 
-After `make up` and `make argocd`, run `make team-test` on the disposable
+To repeat the isolation test locally, run `make team-test` on the disposable
 kind lab. The test checks both groups, briefly lowers the default CPU limit
 in team-a and waits for Kyverno to restore it. A gated Pod requesting 3 CPU
 must fail with the quota error. A temporary rule allows only the team-b
@@ -376,6 +407,13 @@ call `.githooks/pre-commit` from your existing pre-commit script.
 
 Branch from `main` and open a pull request for every change. The required
 `lifecycle` check runs for all pull requests, including documentation changes.
+The fast validation job checks manifests, project boundaries and scripts.
+Docs-only and hello-only PRs stop there. Mixed changes, unknown paths,
+infrastructure, security, CI and GitOps control changes require the full kind
+job. The final gate checks each required result and fails on missing output.
+New commits cancel obsolete runs for the same PR. Merges to main and manual
+workflow runs exercise the full lab. Workload PRs in the separate repo use
+the much shorter `catalog` check and do not rebuild a cluster.
 [CODEOWNERS](.github/CODEOWNERS) assigns review ownership to @feminofsky. Record significant
 choices using [ADR-0001](docs/adr/0001-record-architecture-decisions.md).
 

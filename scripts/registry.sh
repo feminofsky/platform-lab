@@ -66,7 +66,12 @@ fi
 
 if [[ $1 == trust ]]; then
   ip=$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' "$id")
-  exec bash "$root/scripts/signing.sh" trust "$ip"
+  bash "$root/scripts/signing.sh" trust "$ip"
+  # A fresh bootstrap needs the Team A API image before Argo creates its Pods.
+  if cosign verify --key "$LAB_KEYS/cosign.pub" --insecure-ignore-tlog \
+      "$address/platform-lab/registry-smoke:1.0.0" >/dev/null 2>&1; then
+    exit 0
+  fi
 fi
 
 repo=platform-lab/registry-smoke
@@ -88,8 +93,11 @@ build() {
   echo "$address/$repo@$digest"
 }
 
-pull=$(build 1.0.0)
+tag=1.0.0
+if [[ $1 == image-test ]]; then tag=signed-probe; fi
+pull=$(build "$tag")
 bash "$root/scripts/signing.sh" sign "$pull"
+if [[ $1 == trust ]]; then exit 0; fi
 if [[ $1 == image-test ]]; then
   # A second tag on the same digest would still have the first signature.
   unsigned=$(build unsigned --label "platform-lab.unsigned=$(openssl rand -hex 12)")

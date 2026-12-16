@@ -1,0 +1,52 @@
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: payments-image-signatures
+  annotations:
+    policies.kyverno.io/description: "Trust the payments-service release workflow on main for its GHCR repository."
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 30
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  autogen:
+    podControllers:
+      controllers: []
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  matchImageReferences:
+    - glob: "ghcr.io/feminofsky/payments-service"
+    - glob: "ghcr.io/feminofsky/payments-service:*"
+    - glob: "ghcr.io/feminofsky/payments-service@*"
+  validationConfigurations:
+    required: true
+    mutateDigest: true
+    verifyDigest: true
+  attestors:
+    - name: release
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/feminofsky/payments-service/.github/workflows/delivery.yml@refs/heads/main
+  # The child images have CycloneDX attestations from the same workflow.
+  # Only the release index carries the Cosign v3 signing predicate.
+  attestations:
+    - name: signature
+      intoto:
+        type: https://sigstore.dev/cosign/sign/v1
+  validations:
+    - expression: >-
+        (images.containers + images.?initContainers.orValue([]) +
+        images.?ephemeralContainers.orValue([])).all(image,
+          verifyAttestationSignatures(image, attestations.signature, [attestors.release]) > 0)
+      message: "Payments images must be signed by payments-service delivery.yml on main."

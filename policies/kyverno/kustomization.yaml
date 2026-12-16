@@ -10,3 +10,4 @@ resources:
   - no-latest-debug.yaml
   - team-baseline.yaml
   - local-image-signatures.yaml
+  - payments-image-signatures.yaml

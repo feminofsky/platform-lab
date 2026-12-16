@@ -73,7 +73,7 @@ repo=platform-lab/registry-smoke
 build() {
   local tag=$1 digest pushed output
   shift
-  docker build "$@" -t "$address/$repo:$tag" "$root/apps/registry-smoke/image" >&2
+  docker build "$@" -t "$address/$repo:$tag" "$root/apps/registry-smoke/image" >&2 || exit 1
   output=$(docker push "$address/$repo:$tag" 2>&1) || { echo "$output" >&2; exit 1; }
   echo "$output" >&2
   pushed=$(echo "$output" |

@@ -1,5 +1,6 @@
 """Exercise image admission in the current Git mode on the local kind lab."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -75,16 +76,26 @@ def audit(signed, unsigned):
 def main(signed, unsigned):
     policy = json.loads(kubectl('get', 'imagevalidatingpolicies.policies.kyverno.io', POLICY, '-o', 'json'))
     mode, = policy['spec']['validationActions']
-    source = (ROOT / 'policies/kyverno/local-image-signatures.yaml').read_text()
+    record = os.environ.get('RECORD_IMAGE_AUDIT') == 'true'
+    path = 'policies/kyverno/local-image-signatures.yaml'
+    if record:
+        base = os.environ['HELLO_PREVIEW_SHA']
+        source = subprocess.check_output(['git', 'show', f'{base}:{path}'], cwd=ROOT, text=True)
+        if mode != 'Audit':
+            raise RuntimeError('Expected the base policy to be in Audit')
+    else:
+        source = (ROOT / path).read_text()
     if mode not in ('Audit', 'Deny') or f'validationActions: [{mode}]' not in source:
         raise RuntimeError(f'Unexpected live validation action {mode}')
-    print(POLICY, mode)
+    print(POLICY, mode, 'signed', signed, 'unsigned', unsigned)
     kubectl('create', 'namespace', NS)
     try:
         good = deploy('signed', signed)
         bad = deploy('unsigned', unsigned, deny=mode == 'Deny')
         if mode == 'Audit':
             audit(good, bad)
+            if record:
+                (Path(os.environ['RUNNER_TEMP']) / 'audited-images').write_text(f'{signed} {unsigned}\n')
     finally:
         kubectl('delete', 'namespace', NS, '--wait=false')
 

@@ -156,7 +156,7 @@ Applications and AppProjects determine what Argo CD can deploy.
 The root first creates the Kyverno namespace and two projects (wave -3),
 then installs [Kyverno](gitops/apps/kyverno.yaml) from Helm (wave -2).
 Application health checks hold later waves until child sync and health succeed.
-The policy project deploys ValidatingPolicy and MutatingPolicy from this repository.
+The policy project deploys ValidatingPolicy, MutatingPolicy and GeneratingPolicy from this repository.
 
 | Owner | Wave -1 | Wave 0 |
 | --- | --- | --- |
@@ -189,6 +189,41 @@ follow main. To watch a one-to-two replica change in CI, include
 `[watch-hello]` in the first merge message. Once the push run reaches the
 watch step, merge the scaling PR within 15 minutes. The runner then checks
 both Terraform plans and removes the lab.
+
+## Onboard and test a team
+
+The root creates [team-a and team-b](gitops/apps/team-namespaces.yaml)
+after the Kyverno policies sync. A non-empty `platform/team` label selects
+a workload namespace. Its value is the team identifier, so `a` grants
+`team-a-devs` the built-in `view` ClusterRole within that namespace.
+The identity provider must supply the group. Keep namespace creation and
+label changes under platform control. Changing or removing the label can
+change access and remove generated controls.
+
+[team-baseline](policies/kyverno/team-baseline.yaml) reconciles five
+resources per team, including on pre-existing labelled namespaces.
+Kubernetes and platform infrastructure namespaces are excluded.
+
+| Generated object | Behaviour |
+| --- | --- |
+| NetworkPolicy `default-deny` | Denies ingress and egress, including within the team, until explicitly allowed |
+| NetworkPolicy `allow-dns` | Allows only TCP and UDP port 53 to CoreDNS Pods in kube-system |
+| ResourceQuota `team-quota` | 2 CPU and 4 GiB of requests, 4 CPU and 8 GiB of limits, 10 Pods |
+| LimitRange `team-defaults` | Each container defaults to 50m and 64 MiB requested, 500m and 256 MiB limited |
+| RoleBinding `team-developers` | Binds only the matching developer group to namespace-scoped read access |
+
+Add a labelled Namespace through a PR. Wait for all five objects before
+deploying workloads because generation is asynchronous. Keep the generated
+objects out of Argo CD manifests so Kyverno alone repairs drift.
+
+After `make up` and `make argocd`, run `make team-test` on the disposable
+kind lab. The test checks both groups, briefly lowers the default CPU limit
+in team-a and waits for Kyverno to restore it. A gated Pod requesting 3 CPU
+must fail with the quota error. A temporary rule allows only the team-b
+probes to exchange HTTP traffic. The team-a client must resolve that same
+Service, fail to connect to its ClusterIP and produce a Hubble drop.
+The test removes its probes, Service and temporary allow rule. The team
+namespaces and their baselines stay in place.
 
 ## Review Pod policies
 

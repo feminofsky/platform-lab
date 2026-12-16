@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-x
+  labels:
+    platform/team: x
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: unlabelled
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: empty-team
+  labels:
+    platform/team: ""
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-system
+  labels:
+    platform/team: x

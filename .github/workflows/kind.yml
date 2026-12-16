@@ -149,6 +149,8 @@ jobs:
         run: scripts/check-hello.sh 2
       - name: Verify Kyverno admission, review PolicyReports and retest fixes
         run: make policy-test
+      - name: Verify generated team resources, drift repair, DNS, isolation and quota rejection
+        run: make team-test
       - name: Verify root ownership and watch Argo CD undo a kubectl edit
         run: make self-heal
       - name: Watch main for policy promotion and verify rejection
@@ -166,8 +168,13 @@ jobs:
           kubectl -n argocd get applications -o custom-columns='APP:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,ERROR:.status.conditions[*].message,OP:.status.operationState.message' || true
           kubectl -n argocd get applications -o json | jq -r '.items[].status.operationState.syncResult.resources[]? | select(.status == "SyncFailed") | .message' || true
           kubectl -n kyverno get pods || true
-          kubectl get validatingpolicies.policies.kyverno.io,mutatingpolicies.policies.kyverno.io || true
-          kubectl get validatingpolicies.policies.kyverno.io,mutatingpolicies.policies.kyverno.io -o json | jq '.items[] | {name: .metadata.name, status: .status.conditionStatus}' || true
+          kubectl get validatingpolicies.policies.kyverno.io,mutatingpolicies.policies.kyverno.io,generatingpolicies.policies.kyverno.io || true
+          kubectl get validatingpolicies.policies.kyverno.io,mutatingpolicies.policies.kyverno.io,generatingpolicies.policies.kyverno.io -o json | jq '.items[] | {name: .metadata.name, status: .status.conditionStatus}' || true
+          kubectl get networkpolicies,resourcequotas,limitranges,rolebindings -A | grep -E "^team-(a|b) " || true
+          kubectl -n kyverno get updaterequests.kyverno.io -o custom-columns='NAME:.metadata.name,STATE:.status.state,DETAIL:.status.message' || true
+          kubectl auth can-i get rolebindings -n team-a --as=system:serviceaccount:kyverno:kyverno-background-controller || true
+          kubectl -n kyverno logs deployment/kyverno-background-controller --tail=300 |
+            grep -Ei 'team-(baseline|developers)|forbidden|rolebinding' | tail -25 || true
           kubectl get policyreports -A || true
       - name: Verify a second plan proposes no changes
         env:

@@ -46,6 +46,8 @@ spec:
     - group: policies.kyverno.io
       kind: MutatingPolicy
     - group: policies.kyverno.io
+      kind: GeneratingPolicy
+    - group: policies.kyverno.io
       kind: ValidatingPolicy
   namespaceResourceBlacklist:
     - group: "*"

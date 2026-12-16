@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help validate plan up status smoke argocd argocd-ui self-heal policy-test net-policy hubble-ui down hooks
+.PHONY: help validate plan up status smoke argocd argocd-ui self-heal policy-test team-test net-policy hubble-ui down hooks
 
 help:
-	@echo "make validate | plan | up | status | smoke | argocd | argocd-ui | self-heal | policy-test | net-policy | hubble-ui | down | hooks"
+	@echo "make validate | plan | up | status | smoke | argocd | argocd-ui | self-heal | policy-test | team-test | net-policy | hubble-ui | down | hooks"
 
 up:
 	@bash scripts/cluster.sh apply
@@ -42,3 +42,6 @@ net-policy:
 
 hubble-ui:
 	@bash scripts/cilium.sh ui
+
+team-test:
+	@python3 -u scripts/team-test.py

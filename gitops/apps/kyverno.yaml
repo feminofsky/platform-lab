@@ -15,6 +15,14 @@ spec:
     targetRevision: "3.10.0"
     helm:
       valuesObject:
+        backgroundController:
+          rbac:
+            clusterRole:
+              extraResources:
+                # The chart grants writes. Sync also needs to observe RoleBindings.
+                - apiGroups: ["rbac.authorization.k8s.io"]
+                  resources: [rolebindings]
+                  verbs: [get, list, watch]
         features:
           backgroundScan:
             backgroundScanInterval: 30s

@@ -9,3 +9,4 @@ resources:
   - kyverno-policies.yaml
   - cilium-project.yaml
   - cilium-policies.yaml
+  - team-namespaces.yaml

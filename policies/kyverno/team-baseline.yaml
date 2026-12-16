@@ -1,0 +1,96 @@
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
+metadata:
+  name: team-baseline
+  annotations:
+    policies.kyverno.io/description: "Manage isolation, DNS, budgets and developer access for team namespaces."
+spec:
+  evaluation:
+    generateExisting:
+      enabled: true
+    synchronize:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [namespaces]
+        operations: [CREATE, UPDATE]
+    objectSelector:
+      matchExpressions:
+        - key: platform/team
+          operator: Exists
+  matchConditions:
+    - name: named-team
+      expression: >-
+        has(object.metadata.labels) && 'platform/team' in object.metadata.labels &&
+        object.metadata.labels['platform/team'] != ''
+    - name: exclude-infrastructure
+      expression: >-
+        !(object.metadata.name in ['kube-system', 'kube-public', 'kube-node-lease',
+        'local-path-storage', 'argocd', 'kyverno'])
+  variables:
+    - name: ns
+      expression: object.metadata.name
+    - name: groupName
+      expression: "'team-' + object.metadata.labels['platform/team'] + '-devs'"
+  generate:
+    - expression: |
+        generator.apply(variables.ns, [
+          {
+            "apiVersion": dyn("networking.k8s.io/v1"),
+            "kind": dyn("NetworkPolicy"),
+            "metadata": dyn({"name": "default-deny", "namespace": variables.ns}),
+            "spec": dyn({
+              "podSelector": dyn({}),
+              "policyTypes": dyn(["Ingress", "Egress"])
+            })
+          },
+          {
+            "apiVersion": dyn("networking.k8s.io/v1"),
+            "kind": dyn("NetworkPolicy"),
+            "metadata": dyn({"name": "allow-dns", "namespace": variables.ns}),
+            "spec": dyn({
+              "podSelector": dyn({}),
+              "policyTypes": dyn(["Egress"]),
+              "egress": dyn([{
+                "to": dyn([{
+                  "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}},
+                  "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}}
+                }]),
+                "ports": dyn([
+                  {"protocol": dyn("UDP"), "port": dyn(53)},
+                  {"protocol": dyn("TCP"), "port": dyn(53)}
+                ])
+              }])
+            })
+          },
+          {
+            "apiVersion": dyn("v1"),
+            "kind": dyn("ResourceQuota"),
+            "metadata": dyn({"name": "team-quota", "namespace": variables.ns}),
+            "spec": dyn({"hard": {
+              "requests.cpu": "2", "requests.memory": "4Gi",
+              "limits.cpu": "4", "limits.memory": "8Gi", "pods": "10"
+            }})
+          },
+          {
+            "apiVersion": dyn("v1"),
+            "kind": dyn("LimitRange"),
+            "metadata": dyn({"name": "team-defaults", "namespace": variables.ns}),
+            "spec": dyn({"limits": [{
+              "type": dyn("Container"),
+              "defaultRequest": dyn({"cpu": "50m", "memory": "64Mi"}),
+              "default": dyn({"cpu": "500m", "memory": "256Mi"})
+            }]})
+          },
+          {
+            "apiVersion": dyn("rbac.authorization.k8s.io/v1"),
+            "kind": dyn("RoleBinding"),
+            "metadata": dyn({"name": "team-developers", "namespace": variables.ns}),
+            "roleRef": dyn({"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "view"}),
+            "subjects": dyn([{
+              "apiGroup": "rbac.authorization.k8s.io", "kind": "Group", "name": variables.groupName
+            }])
+          }
+        ])

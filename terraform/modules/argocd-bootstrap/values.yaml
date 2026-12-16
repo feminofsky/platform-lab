@@ -20,6 +20,24 @@ configs:
       local health = status.health or {}
       local sync = status.sync or {}
       local operation = status.operationState or {}
+      -- A previously healthy chart can still be waiting for its new RBAC.
+      -- Hold the wave until Argo has compared the current Helm values.
+      local function same(a, b)
+        if type(a) ~= "table" then return a == b end
+        if type(b) ~= "table" then return false end
+        for k, v in pairs(a) do
+          if not same(v, b[k]) then return false end
+        end
+        for k in pairs(b) do
+          if a[k] == nil then return false end
+        end
+        return true
+      end
+      local desired = obj.spec.source or {}
+      local compared = (sync.comparedTo or {}).source or {}
+      if desired.chart and not same(desired.helm, compared.helm) then
+        return { status = "Progressing", message = "Waiting for current Helm configuration" }
+      end
       if operation.phase == "Running" then
         return { status = "Progressing", message = "Waiting for child sync and hooks" }
       end

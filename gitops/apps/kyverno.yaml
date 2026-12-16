@@ -23,10 +23,6 @@ spec:
                 - apiGroups: ["rbac.authorization.k8s.io"]
                   resources: [rolebindings]
                   verbs: [get, list, watch]
-                - apiGroups: ["rbac.authorization.k8s.io"]
-                  resources: [clusterroles]
-                  resourceNames: [view]
-                  verbs: [get, bind]
         features:
           backgroundScan:
             backgroundScanInterval: 30s

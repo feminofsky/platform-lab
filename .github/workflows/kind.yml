@@ -172,6 +172,7 @@ jobs:
           kubectl get validatingpolicies.policies.kyverno.io,mutatingpolicies.policies.kyverno.io,generatingpolicies.policies.kyverno.io -o json | jq '.items[] | {name: .metadata.name, status: .status.conditionStatus}' || true
           kubectl get networkpolicies,resourcequotas,limitranges,rolebindings -A | grep -E "^team-(a|b) " || true
           kubectl -n kyverno get updaterequests.kyverno.io -o custom-columns='NAME:.metadata.name,STATE:.status.state,DETAIL:.status.message' || true
+          kubectl auth can-i get rolebindings -n team-a --as=system:serviceaccount:kyverno:kyverno-background-controller || true
           kubectl -n kyverno logs deployment/kyverno-background-controller --tail=300 |
             grep -Ei 'team-(baseline|developers)|forbidden|rolebinding' | tail -25 || true
           kubectl get policyreports -A || true

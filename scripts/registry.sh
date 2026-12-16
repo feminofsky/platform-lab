@@ -40,7 +40,7 @@ case "${1:-}" in
       docker network connect kind "$id"
     fi
     ;;
-  smoke)
+  smoke|trust|image-test)
     if [[ -z $id ]]; then echo 'Run make up first.' >&2; exit 1; fi
     ;;
   *) exit 2 ;;
@@ -64,19 +64,39 @@ help: \"https://kind.sigs.k8s.io/docs/user/local-registry/\"" \
   exit 0
 fi
 
-repo=platform-lab/registry-smoke
-tag=1.0.0
-ref="$address/$repo:$tag"
-docker build -t "$ref" "$root/apps/registry-smoke/image"
-docker push "$ref"
+if [[ $1 == trust ]]; then
+  ip=$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' "$id")
+  exec bash "$root/scripts/signing.sh" trust "$ip"
+fi
 
-# Obtain the immutable manifest digest from the registry, including OCI indexes.
-digest=$(curl --noproxy '*' -fsSI \
-  -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
-  "$api/$repo/manifests/$tag" |
-  awk 'tolower($1) == "docker-content-digest:" { sub(/\r$/, "", $2); print $2 }')
-[[ $digest =~ ^sha256:[a-f0-9]{64}$ ]] || { echo 'Registry did not return a digest.' >&2; exit 1; }
-pull="$address/$repo@$digest"
+repo=platform-lab/registry-smoke
+build() {
+  local tag=$1 digest pushed output
+  shift
+  docker build "$@" -t "$address/$repo:$tag" "$root/apps/registry-smoke/image" >&2
+  output=$(docker push "$address/$repo:$tag" 2>&1) || { echo "$output" >&2; exit 1; }
+  echo "$output" >&2
+  pushed=$(echo "$output" |
+    awk '/digest: sha256:/ {for(i=1;i<=NF;i++) if($i=="digest:") print $(i+1)}')
+  digest=$(curl --noproxy '*' -fsSI \
+    -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
+    "$api/$repo/manifests/$tag" |
+    awk 'tolower($1) == "docker-content-digest:" { sub(/\r$/, "", $2); print $2 }')
+  [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]] || { echo 'Registry did not return a digest.' >&2; exit 1; }
+  # A second Docker context can own the same host port. Only sign our own build.
+  [[ "$pushed" == "$digest" ]] || { echo "Push and registry digests disagree. Check port 5001." >&2; exit 1; }
+  echo "$address/$repo@$digest"
+}
+
+pull=$(build 1.0.0)
+bash "$root/scripts/signing.sh" sign "$pull"
+if [[ $1 == image-test ]]; then
+  # A second tag on the same digest would still have the first signature.
+  unsigned=$(build unsigned --label "platform-lab.unsigned=$(openssl rand -hex 12)")
+  [[ "$pull" != "$unsigned" ]]
+  exec python3 -u "$root/scripts/image-test.py" "$pull" "$unsigned"
+fi
+
 echo "Testing $pull"
 pod=$(helm template "registry-smoke-$(date +%s)-$$" "$chart" --set-string "image=$pull" |
   "${kube[@]}" -n default create -f - -o name)

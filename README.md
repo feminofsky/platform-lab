@@ -30,7 +30,8 @@ See [ADR-0003](docs/adr/0003-four-node-terraform-lab.md) for the decision.
   dedicated 8 GiB Colima VM. Restart a stopped VM with
   `colima start platform-lab --activate=false`.
 - **Linux** — Use Terraform 1.8 or later, kubectl, Helm, curl, Bash, Make and a
-  local Docker daemon with Buildx on the default context.
+  local Docker daemon with Buildx on the default context. Install Cosign
+  3.1.6, OpenSSL and Python 3 for signing and admission checks.
 
 **Upgrading from the two-node lab?** If that cluster still exists, save any
 data you need and run `make down` from the original OpenTofu checkout with
@@ -52,6 +53,7 @@ Use this unauthenticated HTTP registry only for disposable lab images.
 
 `make smoke` builds a tiny BusyBox image, pushes it to
 `localhost:5001/platform-lab/registry-smoke:1.0.0` and requests its digest.
+Cosign signs the digest and verifies the uploaded signature.
 The Helm chart creates a fresh Pod with `imagePullPolicy: Always` using that
 digest. Success requires a completed Pod and the exact log message
 `platform-lab registry pull succeeded`. A completed Pod stays available for
@@ -156,7 +158,7 @@ Applications and AppProjects determine what Argo CD can deploy.
 The root first creates the Kyverno namespace and two projects (wave -3),
 then installs [Kyverno](gitops/apps/kyverno.yaml) from Helm (wave -2).
 Application health checks hold later waves until child sync and health succeed.
-The policy project deploys ValidatingPolicy, MutatingPolicy and GeneratingPolicy from this repository.
+The policy project deploys ValidatingPolicy, MutatingPolicy, GeneratingPolicy and ImageValidatingPolicy from this repository.
 
 | Owner | Wave -1 | Wave 0 |
 | --- | --- | --- |
@@ -189,6 +191,30 @@ follow main. To watch a one-to-two replica change in CI, include
 `[watch-hello]` in the first merge message. Once the push run reaches the
 watch step, merge the scaling PR within 15 minutes. The runner then checks
 both Terraform plans and removes the lab.
+
+## Check local image signatures
+
+Run `make up`, `make argocd`, then `make image-test`. On first use, Cosign
+prompts for a passphrase. Use a non-empty one and keep it outside Git.
+The encrypted key stays under `~/.config/platform-lab/cosign/` across
+rebuilds. CI generates an independent pair under the runner's temporary
+directory and removes it at cleanup. Only use these keys for the lab.
+
+`make argocd` seeds the immutable `kyverno/lab-registry` ConfigMap with
+the public key and registry container's kind address. It refuses a mismatch.
+Rebuild the disposable cluster if you intentionally change keys or replace
+the registry. An admission Pod sidecar forwards only its own loopback port
+5001 to that registry. The node's containerd mirror handles kubelet pulls
+separately. This lab uses HTTP and offline key verification without a public
+transparency log. Do not copy those settings to OKE.
+
+The [ImageValidatingPolicy](policies/kyverno/local-image-signatures.yaml)
+checks `localhost:5001/` on Pod admission, including init and ephemeral
+containers. It pins tags to digests. Other registries are outside its scope.
+The test runs two distinct builds, signing only the first. In Audit, both
+must run and their PolicyReports must show pass and fail respectively.
+In Deny, the signed Pod must run and Kyverno must reject the unsigned Pod
+with the signature message. The temporary test namespace is removed afterwards.
 
 ## Onboard and test a team
 

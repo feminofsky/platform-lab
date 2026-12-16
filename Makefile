@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help validate plan up status smoke argocd argocd-ui self-heal policy-test team-test net-policy hubble-ui down hooks
+.PHONY: help validate plan up status smoke image-test argocd argocd-ui self-heal policy-test team-test net-policy hubble-ui down hooks
 
 help:
-	@echo "make validate | plan | up | status | smoke | argocd | argocd-ui | self-heal | policy-test | team-test | net-policy | hubble-ui | down | hooks"
+	@echo "make validate | plan | up | status | smoke | image-test | argocd | argocd-ui | self-heal | policy-test | team-test | net-policy | hubble-ui | down | hooks"
 
 up:
 	@bash scripts/cluster.sh apply
@@ -11,7 +11,7 @@ down:
 	@bash scripts/argocd.sh destroy
 	@bash scripts/cluster.sh destroy
 
-plan status smoke:
+plan status smoke image-test:
 	@bash scripts/cluster.sh $@
 
 hooks:

@@ -249,6 +249,29 @@ must run and their PolicyReports must show pass and fail respectively.
 In Deny, the signed Pod must run and Kyverno must reject the unsigned Pod
 with the signature message. The temporary test namespace is removed afterwards.
 
+## Verify payments releases from GHCR
+
+The [payments policy](policies/kyverno/payments-image-signatures.yaml) applies
+to Pods in every namespace when a regular, init or ephemeral container uses
+`ghcr.io/feminofsky/payments-service`. It checks the GitHub Actions issuer
+and the exact `feminofsky/payments-service` workflow
+`.github/workflows/delivery.yml@refs/heads/main`. The public Sigstore trust
+roots and transparency log checks stay enabled. Kyverno needs outbound access
+to GHCR and Sigstore. Verification errors fail admission for matched images.
+
+Deploy the multi-architecture index digest. Cosign v3 signs it with the
+`https://sigstore.dev/cosign/sign/v1` predicate. The same signer attests
+CycloneDX SBOMs on individual architecture images. Requiring the signing
+predicate prevents an SBOM alone from authorizing deployment. Other repositories
+are outside this policy. Protect the workflow and main branch in the application
+repo because any release from that workflow on main can be admitted.
+
+[Disposable kind CI](scripts/check-payments.py) starts a signed test Pod in
+team-a, checks HTTP readiness and uses server dry runs for three denials.
+Keep the pinned bac23f9 index and AMD64 child available in GHCR as test
+fixtures. When replacing them, update the pair together. The test never
+changes the GitOps catalog. The ApplicationSet manages the actual service.
+
 ## Onboard and test a team
 
 The root creates [team-a and team-b](gitops/apps/team-namespaces.yaml)

@@ -180,6 +180,8 @@ jobs:
         env:
           HELLO_TIMEOUT: '900'
         run: scripts/check-hello.sh 2
+      - name: Verify signed GHCR release and reject SBOM-only payments images
+        run: python3 -u scripts/check-payments.py
       - name: Verify signed and unsigned registry images against the Git policy
         run: |
           if [[ -s "$RUNNER_TEMP/audited-images" ]]; then

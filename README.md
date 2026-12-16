@@ -155,7 +155,7 @@ only the resources the parent owns. Add new child manifests to that list
 through a PR. Treat changes to this folder as privileged because its
 Applications and AppProjects determine what Argo CD can deploy.
 
-The root first creates the Kyverno namespace and two projects (wave -3),
+The root manages the pre-seeded Kyverno namespace and two projects (wave -3),
 then installs [Kyverno](gitops/apps/kyverno.yaml) from Helm (wave -2).
 Application health checks hold later waves until child sync and health succeed.
 The policy project deploys ValidatingPolicy, MutatingPolicy, GeneratingPolicy and ImageValidatingPolicy from this repository.
@@ -211,7 +211,9 @@ transparency log. Do not copy those settings to OKE.
 The [ImageValidatingPolicy](policies/kyverno/local-image-signatures.yaml)
 checks `localhost:5001/` on Pod admission, including init and ephemeral
 containers. It pins tags to digests. Other registries are outside its scope.
-The test runs two distinct builds, signing only the first. In Audit, both
+The live policy uses `Deny` (Enforce). The test runs two distinct builds,
+signing only the first. On promotion, CI reuses the exact pair of digests
+before and after Argo CD syncs the change. In Audit, both
 must run and their PolicyReports must show pass and fail respectively.
 In Deny, the signed Pod must run and Kyverno must reject the unsigned Pod
 with the signature message. The temporary test namespace is removed afterwards.

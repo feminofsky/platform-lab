@@ -5,7 +5,7 @@ metadata:
   annotations:
     policies.kyverno.io/description: "Require a Cosign signature from the local lab key for localhost:5001."
 spec:
-  validationActions: [Audit]
+  validationActions: [Deny]
   failurePolicy: Fail
   webhookConfiguration:
     timeoutSeconds: 20

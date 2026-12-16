@@ -17,3 +17,5 @@ spec:
       kind: AppProject
     - group: argoproj.io
       kind: Application
+    - group: argoproj.io
+      kind: ApplicationSet

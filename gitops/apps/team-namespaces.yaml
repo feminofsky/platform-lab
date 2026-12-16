@@ -15,3 +15,21 @@ metadata:
     platform/team: b
   annotations:
     argocd.argoproj.io/sync-wave: "1"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-a-research
+  labels:
+    platform/team: a
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platform-tools
+  labels:
+    platform/team: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"

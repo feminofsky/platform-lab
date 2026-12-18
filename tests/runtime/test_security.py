@@ -45,7 +45,7 @@ class Runtime(unittest.TestCase):
                    pod=dict(name=self.name, namespace=r.DRILL, uid='current'))))
         self.assertEqual(list(r.shell_events(json.dumps(row))), self.shells)
         self.assertFalse(list(r.shell_events(json.dumps(row).replace('bash','server'))))
-        line = f'time: {r.DRILL}/{self.name}:38472 <> runtime-drill/server:8080 Policy denied DROPPED (TCP)'
+        line = f'time: {r.DRILL}/{self.name}:38472 (ID:34567) <> runtime-drill/server:8080 (ID:8891) Policy denied DROPPED (TCP)'
         self.assertEqual(list(r.drops(line,[r.DRILL])), [(r.DRILL, self.name)])
         self.assertFalse(list(r.drops(line,['team-a'])))
         self.assertFalse(list(r.drops(line.replace('Policy denied','Unknown'),[r.DRILL])))

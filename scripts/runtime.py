@@ -76,7 +76,7 @@ def drops(lines, scopes):
     for line in lines.splitlines():
         # Only count policy drops originating from a scoped Pod, never arbitrary TCP timeouts.
         if 'DROPPED' in line and 'policy' in line.lower():
-            match = re.search(r'([a-z0-9-]+)/([a-z0-9.-]+):\d+\s+[-=x!<>]+\s+', line)
+            match = re.search(r'([a-z0-9-]+)/([a-z0-9.-]+):\d+(?:\s+\(ID:[^)]+\))?\s+[-=x!<>]+\s+', line)
             if match and match[1] in scopes:
                 yield match[1], match[2]
 

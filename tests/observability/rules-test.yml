@@ -39,3 +39,23 @@ tests:
       - eval_time: 3m
         alertname: HelloUnavailable
         exp_alerts: []
+  - name: A real watch sample alerts while an identical drill is quiet
+    interval: 10s
+    input_series:
+      - series: 'lab_runtime_drill{job="synthetic"}'
+        values: '1 0 0'
+      - series: 'lab_runtime_shells{job="synthetic"}'
+        values: '1 1 1'
+      - series: 'lab_runtime_timestamp{job="synthetic"}'
+        values: '0 10 20'
+    alert_rule_test:
+      - eval_time: 0s
+        alertname: RuntimeFinding
+        exp_alerts: []
+      - eval_time: 10s
+        alertname: RuntimeFinding
+        exp_alerts:
+          - exp_labels: {job: synthetic, severity: warning, team: platform}
+            exp_annotations:
+              summary: Review the local worker runtime sample. A signal alone does not establish compromise.
+              runbook: docs/runtime.md#triage

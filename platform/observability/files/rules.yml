@@ -31,3 +31,19 @@ groups:
         labels: {severity: none, team: platform}
         annotations:
           summary: Continuous test of local notification delivery.
+  - name: runtime-security
+    rules:
+      - alert: RuntimeFinding
+        expr: |
+          ((lab_runtime_shells > 0) or (lab_runtime_unmanaged > 0) or (lab_runtime_drops > 0))
+          and (lab_runtime_drill == 0) and (time() - lab_runtime_timestamp < 120)
+        labels: {severity: warning, team: platform}
+        annotations:
+          summary: Review the local worker runtime sample. A signal alone does not establish compromise.
+          runbook: docs/runtime.md#triage
+      - alert: RuntimeCollectorStale
+        expr: (time() - lab_runtime_timestamp > 120) and (lab_runtime_drill == 0)
+        labels: {severity: warning, team: platform}
+        annotations:
+          summary: Check the local runtime watcher.
+          runbook: docs/runtime.md#triage

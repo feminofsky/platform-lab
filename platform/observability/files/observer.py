@@ -131,6 +131,13 @@ class Handler(BaseHTTPRequestHandler):
         ok, duration = probe(secrets.token_hex(16), secrets.token_hex(8))
         rows = [f'lab_probe_success {int(ok)}', f'lab_probe_duration_seconds {duration:.6f}',
                 f'lab_probe_timestamp_seconds {int(time.time())}']
+        # The opt-in local collector writes this file atomically. Export no raw labels.
+        try:
+            snapshot = json.loads(Path('/tmp/security.json').read_text())
+            for key in ('timestamp', 'shells', 'execs', 'unmanaged', 'drops', 'drill'):
+                rows.append(f'lab_runtime_{key} {int(snapshot[key])}')
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
         for (name, state), stamp in list(NOTIFICATIONS.items()):
             rows.append(f'lab_notification_timestamp_seconds{{alert="{name}",state="{state}"}} {stamp}')
         self.reply('\n'.join(rows) + '\n')
@@ -143,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply('invalid size', 400)
         for alert in json.loads(self.rfile.read(size))['alerts']:
             name, state = alert['labels']['alertname'], alert['status']
-            if name in ('Watchdog', 'MonitoringGap', 'HelloUnavailable', 'FastBudgetBurn') and state in ('firing', 'resolved'):
+            if name in ('Watchdog', 'RuntimeFinding', 'RuntimeCollectorStale', 'MonitoringGap', 'HelloUnavailable', 'FastBudgetBurn') and state in ('firing', 'resolved'):
                 NOTIFICATIONS[name, state] = int(time.time())
                 print('Local alert', name, state, flush=True)
         self.reply('ok')

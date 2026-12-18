@@ -17,6 +17,11 @@ variable "kubeconfig_path" {
   description = "Absolute path to the environment's dedicated kubeconfig."
 }
 
+variable "audit_policy" {
+  type    = string
+  default = null
+}
+
 resource "kind_cluster" "this" {
   name            = var.name
   kubeconfig_path = var.kubeconfig_path
@@ -34,6 +39,39 @@ resource "kind_cluster" "this" {
 
     node {
       role = "control-plane"
+
+      dynamic "extra_mounts" {
+        for_each = var.audit_policy == null ? [] : [var.audit_policy]
+        content {
+          host_path      = extra_mounts.value
+          container_path = "/etc/kubernetes/runtime-audit.yaml"
+          read_only      = true
+        }
+      }
+
+      kubeadm_config_patches = var.audit_policy == null ? null : [
+        <<-YAML
+          apiVersion: kubeadm.k8s.io/v1beta4
+          kind: ClusterConfiguration
+          apiServer:
+            extraArgs:
+              - {name: audit-policy-file, value: /etc/kubernetes/runtime-audit.yaml}
+              - {name: audit-log-path, value: /var/log/lab-audit/events.log}
+              - {name: audit-log-maxage, value: "1"}
+              - {name: audit-log-maxbackup, value: "2"}
+              - {name: audit-log-maxsize, value: "10"}
+            extraVolumes:
+              - name: audit-policy
+                hostPath: /etc/kubernetes/runtime-audit.yaml
+                mountPath: /etc/kubernetes/runtime-audit.yaml
+                readOnly: true
+                pathType: File
+              - name: audit-logs
+                hostPath: /var/log/lab-audit
+                mountPath: /var/log/lab-audit
+                pathType: DirectoryOrCreate
+        YAML
+      ]
     }
 
     node {

@@ -1,0 +1,35 @@
+# Install explicitly on the kind workers. Keep the gRPC socket node-local.
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
+tetragon:
+  image:
+    override: quay.io/cilium/tetragon:v1.8.0@sha256:5ed9088a1582131d71b06c98e0d549a37a71ae63ab13aabefc7a47553c822a9d
+  prometheus:
+    enabled: false
+  processCacheSize: 8192
+  exportFileMaxSizeMB: 2
+  exportFileMaxBackups: 1
+  exportRateLimit: 300
+  exportAllowList: |-
+    {"namespace":["runtime-drill","team-a","team-b","team-a-research","platform-tools","hello"],"event_set":["PROCESS_EXEC"]}
+  fieldFilters: |-
+    {"event_set":["PROCESS_EXEC"],"fields":"process.binary,process.pod.namespace,process.pod.name,process.pod.uid","action":"INCLUDE"}
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {memory: 512Mi}
+tetragonOperator:
+  image:
+    override: quay.io/cilium/tetragon-operator:v1.8.0@sha256:af2b6f0a8609d66190f1d5bbdea38a160d5460f2ea416beea42a615aadd8b35a
+  prometheus:
+    enabled: false
+export:
+  stdout:
+    image:
+      override: quay.io/cilium/hubble-export-stdout:v1.1.1@sha256:cf701f96d1c8de30231792e35733e1ab07451e11751ef4f676f482836759da06
+  resources:
+    requests: {cpu: 5m, memory: 8Mi}
+    limits: {memory: 64Mi}

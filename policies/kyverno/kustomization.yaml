@@ -11,3 +11,5 @@ resources:
   - team-baseline.yaml
   - local-image-signatures.yaml
   - payments-image-signatures.yaml
+  - team-image-sources.yaml
+  - vendor-evidence.yaml

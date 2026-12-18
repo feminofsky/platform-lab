@@ -9,6 +9,8 @@ After Argo CD syncs, run `make sre-test` and `make grafana-ui` to inspect [servi
 
 For a fresh cluster, see [runtime security and the containment drill](docs/runtime.md) before the first plan. API audit configuration changes replace kind clusters.
 
+For third-party workloads, see [how to scan, sign and admit a reviewed image](docs/supply-chain.md).
+
 ## Run the four-node lab
 
 From the repository root, run **`make up`**. With the prerequisites below

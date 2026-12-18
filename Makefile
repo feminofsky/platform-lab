@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help validate plan up status smoke image-test argocd argocd-ui self-heal policy-test team-test net-policy hubble-ui sre-test grafana-ui runtime-install runtime-test runtime-watch down hooks
+.PHONY: help validate plan up status smoke image-test argocd argocd-ui self-heal policy-test team-test net-policy hubble-ui sre-test grafana-ui runtime-install runtime-test runtime-watch vendor-scan vendor-promote vendor-test down hooks
 
 help:
-	@echo "make validate | plan | up | status | smoke | image-test | argocd | argocd-ui | self-heal | policy-test | team-test | net-policy | hubble-ui | sre-test | grafana-ui | runtime-install | runtime-test | runtime-watch | down | hooks"
+	@echo "make validate | plan | up | status | smoke | image-test | argocd | argocd-ui | self-heal | policy-test | team-test | net-policy | hubble-ui | sre-test | grafana-ui | runtime-install | runtime-test | runtime-watch | vendor-scan | vendor-promote | vendor-test | down | hooks"
 
 up:
 	@bash scripts/cluster.sh apply
@@ -60,3 +60,12 @@ runtime-test:
 
 runtime-watch:
 	@python3 -u scripts/runtime.py watch
+
+vendor-scan:
+	@python3 -u scripts/intake.py scan
+
+vendor-promote:
+	@bash scripts/cluster.sh vendor-promote
+
+vendor-test:
+	@python3 -u scripts/vendor-test.py

@@ -1,0 +1,62 @@
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: vendor-evidence
+  annotations:
+    policies.kyverno.io/description: "Require signed vendor intake evidence in addition to the lab image signature."
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 20
+  evaluation:
+    admission:
+      enabled: true
+    # Only the admission controller has the loopback registry connection.
+    background:
+      enabled: false
+  autogen:
+    podControllers:
+      controllers: []
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  matchImageReferences:
+    - glob: "localhost:5001/platform-lab/vendor/*"
+  validationConfigurations:
+    required: true
+    mutateDigest: false
+    verifyDigest: true
+  credentials:
+    allowInsecureRegistry: true
+  attestors:
+    - name: lab
+      cosign:
+        key:
+          expression: >-
+            resource.get("v1", "configmaps", "kyverno", "lab-registry").data["cosign.pub"]
+        ctlog:
+          insecureIgnoreTlog: true
+  attestations:
+    - name: signature
+      intoto:
+        type: https://sigstore.dev/cosign/sign/v1
+    - name: inventory
+      intoto:
+        type: https://cyclonedx.org/bom
+    - name: intake
+      intoto:
+        type: https://platform-lab.dev/attestations/intake/v1
+  validations:
+    - expression: >-
+        (images.containers + images.?initContainers.orValue([]) +
+        images.?ephemeralContainers.orValue([])).all(image,
+          verifyAttestationSignatures(image, attestations.signature, [attestors.lab]) > 0 &&
+          verifyAttestationSignatures(image, attestations.inventory, [attestors.lab]) > 0 &&
+          verifyAttestationSignatures(image, attestations.intake, [attestors.lab]) > 0 &&
+          extractPayload(image, attestations.intake).predicate.decision == 'allow' &&
+          extractPayload(image, attestations.intake).predicate.target == image)
+      message: "Vendor images require the lab signature, signed CycloneDX inventory and matching intake approval."

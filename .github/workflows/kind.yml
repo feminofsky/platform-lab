@@ -28,6 +28,7 @@ jobs:
         run: |
           python3 -m pip install --only-binary=:all: PyYAML==6.0.3
           python3 scripts/pr-check.py
+          python3 -m unittest discover -s tests/runtime
           kubectl kustomize policies/kyverno | python3 scripts/check-policy-apis.py
 
   cluster:
@@ -36,6 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
+      TF_VAR_runtime_audit: 'true'
       TF_IN_AUTOMATION: 'true'
       TF_INPUT: 'false'
       TF_CLI_ARGS_destroy: '-auto-approve'
@@ -130,6 +132,10 @@ jobs:
           make smoke
       - name: Verify Kubernetes and Cilium policy drops and Hubble records them
         run: make net-policy
+      - name: Verify the bounded API audit log and install worker runtime sensors
+        run: |
+          docker exec platform-lab-control-plane test -s /var/log/lab-audit/events.log
+          make runtime-install
       - name: Install verified Argo CD CLI
         run: |
           curl -fsSL --retry 3 https://github.com/argoproj/argo-cd/releases/download/v3.6.6/argocd-linux-amd64 -o "$RUNNER_TEMP/argocd"
@@ -190,6 +196,10 @@ jobs:
         env:
           EXPECTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
         run: make sre-test
+      - name: Verify worker signals, scoped quarantine and security metrics
+        run: |
+          make runtime-test
+          kubectl --kubeconfig terraform/envs/local-kind/kubeconfig wait --for=delete namespace/runtime-drill --timeout=120s
       - name: Verify signed GHCR release and reject SBOM-only payments images
         run: python3 -u scripts/check-payments.py
       - name: Verify signed and unsigned registry images against the Git policy
@@ -225,6 +235,8 @@ jobs:
           kubectl get pods,jobs -A -l service -o wide || true
           kubectl -n argocd get applications -l platform-lab.dev/catalog -o json | jq '.items[] | {app:.metadata.name, results:.status.operationState.syncResult.resources}' || true
           kubectl -n argocd get application root -o json | jq '.status.resources[]? | select(.status != "Synced")' || true
+          kubectl -n kube-system get pods -l app.kubernetes.io/name=tetragon || true
+          kubectl -n kube-system logs ds/tetragon -c tetragon --tail=90 | grep -iE 'level=(error|fatal)|panic|failed to start' | cut -c1-300 | tail -8 || true
           kubectl -n observability get pods,events || true
           for container in grafana prometheus alertmanager otel tempo loki synthetic; do
             kubectl -n observability logs deploy/telemetry -c "$container" --tail=12 || true

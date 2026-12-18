@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help validate plan up status smoke image-test argocd argocd-ui self-heal policy-test team-test net-policy hubble-ui sre-test grafana-ui down hooks
+.PHONY: help validate plan up status smoke image-test argocd argocd-ui self-heal policy-test team-test net-policy hubble-ui sre-test grafana-ui runtime-install runtime-test runtime-watch down hooks
 
 help:
-	@echo "make validate | plan | up | status | smoke | image-test | argocd | argocd-ui | self-heal | policy-test | team-test | net-policy | hubble-ui | sre-test | grafana-ui | down | hooks"
+	@echo "make validate | plan | up | status | smoke | image-test | argocd | argocd-ui | self-heal | policy-test | team-test | net-policy | hubble-ui | sre-test | grafana-ui | runtime-install | runtime-test | runtime-watch | down | hooks"
 
 up:
 	@bash scripts/cluster.sh apply
@@ -51,3 +51,12 @@ sre-test:
 
 grafana-ui:
 	@bash scripts/observability.sh ui
+
+runtime-install:
+	@bash scripts/runtime-install.sh
+
+runtime-test:
+	@python3 -u scripts/runtime.py test
+
+runtime-watch:
+	@python3 -u scripts/runtime.py watch

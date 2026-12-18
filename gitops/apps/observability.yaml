@@ -1,0 +1,118 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  annotations:
+    argocd.argoproj.io/sync-wave: '-3'
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: observability
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  sourceRepos:
+  - https://github.com/feminofsky/platform-lab.git
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: observability
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+  - group: apps
+    kind: Deployment
+  - group: ''
+    kind: Service
+  - group: ''
+    kind: ConfigMap
+  - group: ''
+    kind: ServiceAccount
+  - group: networking.k8s.io
+    kind: NetworkPolicy
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+  labels:
+    platform-lab.dev/source: git
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: observability
+  source:
+    repoURL: https://github.com/feminofsky/platform-lab.git
+    targetRevision: main
+    path: platform/observability
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - PruneLast=true
+    retry:
+      limit: 4
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: quota-readers
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '-2'
+spec:
+  sourceRepos:
+  - https://github.com/feminofsky/platform-lab.git
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: team-a
+  - server: https://kubernetes.default.svc
+    namespace: team-a-research
+  - server: https://kubernetes.default.svc
+    namespace: team-b
+  - server: https://kubernetes.default.svc
+    namespace: platform-tools
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+  - group: rbac.authorization.k8s.io
+    kind: Role
+  - group: rbac.authorization.k8s.io
+    kind: RoleBinding
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: quota-readers
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+  labels:
+    platform-lab.dev/source: git
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: quota-readers
+  source:
+    repoURL: https://github.com/feminofsky/platform-lab.git
+    targetRevision: main
+    path: platform/quota-readers
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: team-a
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - PruneLast=true
+    retry:
+      limit: 4

@@ -1,0 +1,104 @@
+name: Research environments
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  pull_request:
+    paths:
+      - .github/workflows/environments.yml
+      - scripts/environments.py
+      - tests/test_environments.py
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [request, renew, retire]
+        required: true
+      team:
+        type: choice
+        options: [team-a, team-b]
+        required: true
+      slug:
+        description: Environment name without the team prefix
+        type: string
+        required: true
+      cost_centre:
+        description: Cost centre for new requests only
+        type: string
+        required: false
+      days:
+        description: Days from today, 1 to 30 (ignored for retirement)
+        default: '7'
+        type: string
+        required: true
+      preview:
+        description: Preview without creating a branch
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    outputs:
+      patch: ${{ steps.render.outputs.patch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: 'python3 -m pip install --only-binary=:all: PyYAML==6.0.3'
+      - name: Report expired environments without deleting anything
+        if: github.event_name == 'schedule'
+        run: python3 scripts/environments.py report 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Render the namespace and validate all project grants
+        id: render
+        if: github.event_name != 'schedule'
+        env:
+          OP: ${{ inputs.operation }}
+          TEAM: ${{ inputs.team }}
+          SLUG: ${{ inputs.slug }}
+          COST: ${{ inputs.cost_centre }}
+          DAYS: ${{ inputs.days }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            OP=request TEAM=team-a SLUG="ci-$GITHUB_RUN_ID" COST=lab DAYS=7
+          fi
+          python3 scripts/environments.py "$OP" --team="$TEAM" --slug="$SLUG" \
+            --cost-centre="$COST" --days="$DAYS" --write >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/pr-check.py
+          git diff --check
+          git diff -- gitops/apps/team-namespaces.yaml gitops/apps/catalog-projects.yaml > "$RUNNER_TEMP/request"
+          test -s "$RUNNER_TEMP/request"
+          echo "patch=$(base64 -w0 "$RUNNER_TEMP/request")" >> "$GITHUB_OUTPUT"
+          {
+            echo '~~~diff'
+            cat "$RUNNER_TEMP/request"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+  branch:
+    needs: prepare
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Push the validated patch to a fresh review branch
+        env:
+          PATCH: ${{ needs.prepare.outputs.patch }}
+        run: |
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          printf '%s' "${PATCH:?}" | base64 -d | git apply --index -
+          git diff --cached --name-only | grep -qx 'gitops/apps/team-namespaces.yaml'
+          if git diff --cached --name-only | grep -Ev '^gitops/apps/(team-namespaces|catalog-projects)\.yaml$'; then exit 1; fi
+          branch="environment/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Request research environment change ($GITHUB_RUN_ID)"
+          git push origin "HEAD:refs/heads/$branch"
+          echo "[Review changes and open a PR]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1)" >> "$GITHUB_STEP_SUMMARY"

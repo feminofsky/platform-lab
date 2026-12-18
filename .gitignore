@@ -33,3 +33,7 @@ crash.*.log
 /infra/kind/platform-lab-config
 /terraform/envs/local-kind/.lab-home/
 /terraform/envs/local-kind/platform-lab-config
+
+# Python tooling
+__pycache__/
+*.pyc

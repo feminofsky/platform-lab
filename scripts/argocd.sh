@@ -114,7 +114,8 @@ done
   generatingpolicies.policies.kyverno.io/team-baseline \
   mutatingpolicies.policies.kyverno.io/default-pod-settings --timeout=120s
 "${k[@]}" wait --for=jsonpath='{.status.conditionStatus.ready}'=true imagevalidatingpolicies.policies.kyverno.io/local-image-signatures --timeout=120s
-for ns in team-a team-b team-a-research platform-tools; do
+namespaces=$(python3 -c 'import yaml; print(" ".join(o["metadata"]["name"] for o in yaml.safe_load_all(open("gitops/apps/team-namespaces.yaml"))))')
+for ns in $namespaces; do
   for obj in networkpolicy/default-deny networkpolicy/allow-dns resourcequota/team-quota limitrange/team-defaults rolebinding/team-developers; do
     "${k[@]}" -n "$ns" wait --for=create "$obj" --timeout=120s
   done

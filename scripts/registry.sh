@@ -46,7 +46,8 @@ case "${1:-}" in
   *) exit 2 ;;
 esac
 
-curl --noproxy '*' -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 "$api/" >/dev/null
+# Docker may accept and reset a connection before the registry starts listening.
+curl --noproxy '*' -fsS --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 "$api/" >/dev/null
 
 if [[ $1 == up ]]; then
   # Each kind node has its own localhost. Map that registry name inside containerd.

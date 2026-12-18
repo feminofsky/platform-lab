@@ -12,8 +12,8 @@ storage:
   trace:
     backend: local
     wal:
-      path: /data/tempo/wal
+      path: /var/tempo/wal
     local:
-      path: /data/tempo/blocks
+      path: /var/tempo/blocks
 usage_report:
   reporting_enabled: false

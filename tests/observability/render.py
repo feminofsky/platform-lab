@@ -40,3 +40,5 @@ for obj in render('observability'):
         assert re.search('@sha256:[a-f0-9]{64}$', container['image'])
         assert container['securityContext']['readOnlyRootFilesystem']
         assert container['securityContext']['capabilities']['drop'] == ['ALL']
+        if container['name'] == 'tempo':
+            assert {'name': 'tempo', 'mountPath': '/var/tempo'} in container['volumeMounts']

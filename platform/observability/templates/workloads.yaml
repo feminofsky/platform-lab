@@ -86,7 +86,8 @@ spec:
             - {name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}
             - {name: GF_PATHS_DATA, value: /data}
             - {name: GF_PATHS_PLUGINS, value: /data/plugins}
-            - {name: GF_PATHS_PROVISIONING, value: /provisioning}
+            - name: GF_PLUGINS_DISABLE_PLUGINS
+              value: cloudwatch,elasticsearch,grafana-azure-monitor-datasource,grafana-postgresql-datasource,grafana-pyroscope-datasource,influxdb,jaeger,mssql,mysql,opentsdb,stackdriver,zipkin
             - {name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH, value: /dashboards/lab.json}
             {{- end }}
           {{- if $python }}
@@ -119,10 +120,15 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /config, readOnly: true}
             - {name: {{ $c }}, mountPath: /tmp}
+            {{- if eq $c "tempo" }}
+            # Tempo 3 also writes its live store and scheduler cache here.
+            - {name: tempo, mountPath: /var/tempo}
+            {{- else }}
             - {name: {{ $c }}, mountPath: /data}
+            {{- end }}
             {{- if eq $c "grafana" }}
-            - {name: config, mountPath: /provisioning/datasources/lab.yaml, subPath: datasources.yaml, readOnly: true}
-            - {name: config, mountPath: /provisioning/dashboards/lab.yaml, subPath: dashboards.yaml, readOnly: true}
+            - {name: config, mountPath: /etc/grafana/provisioning/datasources/lab.yaml, subPath: datasources.yaml, readOnly: true}
+            - {name: config, mountPath: /etc/grafana/provisioning/dashboards/lab.yaml, subPath: dashboards.yaml, readOnly: true}
             - {name: config, mountPath: /dashboards/lab.json, subPath: lab.json, readOnly: true}
             {{- end }}
         {{- end }}

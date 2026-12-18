@@ -224,9 +224,11 @@ jobs:
           kubectl -n argocd get applicationsets -o custom-columns='SET:.metadata.name,DETAIL:.status.conditions[*].message' || true
           kubectl get pods,jobs -A -l service -o wide || true
           kubectl -n argocd get applications -l platform-lab.dev/catalog -o json | jq '.items[] | {app:.metadata.name, results:.status.operationState.syncResult.resources}' || true
+          kubectl -n argocd get application root -o json | jq '.status.resources[]? | select(.status != "Synced")' || true
           kubectl -n observability get pods,events || true
           for container in grafana prometheus alertmanager otel tempo loki synthetic; do
-            kubectl -n observability logs deploy/telemetry -c "$container" --tail=8 || true
+            kubectl -n observability logs deploy/telemetry -c "$container" --tail=12 || true
+            kubectl -n observability logs deploy/telemetry -c "$container" --previous --tail=80 | grep -iE 'error|failed|permission|read-only' | tail -6 || true
           done
           kubectl -n observability logs deploy/observer --tail=8 || true
           kubectl -n kyverno get pods || true

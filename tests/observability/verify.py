@@ -2,6 +2,7 @@
 import json
 import re
 import time
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -10,8 +11,11 @@ def get(port, path, **params):
     url = f'http://127.0.0.1:{port}' + path
     if params:
         url += '?' + urlencode(params)
-    with urlopen(url, timeout=5) as result:
-        return json.load(result)
+    try:
+        with urlopen(url, timeout=5) as result:
+            return json.load(result)
+    except HTTPError as exc:
+        raise RuntimeError(f'{port}{path} returned HTTP {exc.code}') from exc
 
 
 def query(expr):
@@ -26,6 +30,9 @@ def require(condition, message):
 def verify():
     require(get(3000, '/api/dashboards/uid/lab-sre')['dashboard']['uid'] == 'lab-sre', 'Missing Grafana dashboard')
     require({'prom', 'logs', 'traces'} <= {d['uid'] for d in get(3000, '/api/datasources')}, 'Missing data sources')
+    for uid in ('prom', 'logs', 'traces'):
+        health = get(3000, '/api/datasources/uid/' + uid + '/health')
+        require(health['status'].lower() == 'ok', f"Grafana health failed for {uid}")
     require(len(query('up == 1')) == 7, 'Missing scrape target')
     require(query('lab_probe_success == 1') and query('lab:budget_remaining:ratio24h'), 'Missing probe or budget')
     require(query('time() - lab_notification_timestamp_seconds{alert="Watchdog",state="firing"} < 360'),
@@ -40,7 +47,7 @@ def verify():
         spans = {s['kind']: s for b in batches for group in b['scopeSpans'] for s in group['spans']}
         if set(spans) == {'SPAN_KIND_CLIENT', 'SPAN_KIND_SERVER'}:
             if spans['SPAN_KIND_SERVER']['parentSpanId'] == spans['SPAN_KIND_CLIENT']['spanId']:
-                print('Verified dashboard, 7 scrapes, SLO, watchdog, 4 quotas and linked Loki/Tempo spans', trace)
+                print('Verified dashboard, 3 data source health checks, 7 scrapes, SLO, watchdog, 4 quotas and linked Loki/Tempo spans', trace)
                 return
     raise RuntimeError('No matching synthetic log and complete trace')
 

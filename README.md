@@ -294,7 +294,7 @@ Kubernetes and platform infrastructure namespaces are excluded.
 | LimitRange `team-defaults` | Each container defaults to 50m and 64 MiB requested, 500m and 256 MiB limited |
 | RoleBinding `team-developers` | Binds only the matching developer group to namespace-scoped read access |
 
-Add a labelled Namespace through a PR. Wait for all five objects before
+Use [Research environments](docs/environments.md) for time-limited team namespaces. Wait for all five objects before
 deploying workloads because generation is asynchronous. Keep the generated
 objects out of Argo CD manifests so Kyverno alone repairs drift.
 

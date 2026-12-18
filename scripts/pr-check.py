@@ -2,8 +2,10 @@
 from pathlib import Path
 import ast
 import os
+import sys
 import subprocess
 import yaml
+from environments import check_pr
 
 for script in Path('scripts').glob('*.sh'):
     subprocess.run(['bash', '-n', str(script)], check=True)
@@ -12,6 +14,8 @@ for script in Path('scripts').glob('*.py'):
 for workflow in Path('.github/workflows').glob('*.yml'):
     yaml.safe_load(workflow.read_text())
 objects = list(yaml.safe_load_all(subprocess.check_output(['kubectl', 'kustomize', 'gitops/apps'])))
+check_pr(objects)
+subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_environments.py'], check=True)
 projects = {o['metadata']['name']: o['spec'] for o in objects if o['kind'] == 'AppProject'}
 namespaces = {o['metadata']['name']: o['metadata'].get('labels', {}).get('platform/team')
               for o in objects if o['kind'] == 'Namespace'}

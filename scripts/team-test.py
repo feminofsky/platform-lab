@@ -31,8 +31,9 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def verify_team(ns, other):
-    require(get(ns, "namespace", ns)["metadata"]["labels"]["platform/team"] == ns[-1],
+def verify_team(ns, other, owner=None):
+    owner = owner or ns
+    require(get(ns, "namespace", ns)["metadata"]["labels"]["platform/team"] == owner[-1],
             f"Unexpected team label in {ns}")
     deny = get(ns, "networkpolicy", "default-deny")["spec"]
     require(deny["podSelector"] == {} and set(deny["policyTypes"]) == {"Ingress", "Egress"}
@@ -45,7 +46,7 @@ def verify_team(ns, other):
             and {(p["protocol"], p["port"]) for p in rule["ports"]} == {("TCP", 53), ("UDP", 53)},
             f"Invalid DNS exception in {ns}")
     binding = get(ns, "rolebinding", "team-developers")
-    group = ns + "-devs"
+    group = owner + "-devs"
     require(binding["roleRef"]["name"] == "view" and binding["roleRef"]["kind"] == "ClusterRole"
             and [(s["kind"], s["name"]) for s in binding["subjects"]] == [("Group", group)],
             f"Unexpected developer binding in {ns}")
@@ -157,6 +158,25 @@ def verify_network(stack):
 
 
 if __name__ == "__main__":
+    import os
+    from datetime import timedelta
+    from environments import inventory, manifest, NAMESPACES, today
+    for name, (team, cost, expiry) in inventory((ROOT / NAMESPACES).read_text()).items():
+        verify_team(name, B if team == A else A, team)
+    # Disposable CI cluster only. Never create a fixture on a developer cluster.
+    if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("GITHUB_WORKFLOW") == "Local Kubernetes":
+        sample = manifest(A, RUN, "lab", today() + timedelta(days=7))
+        ns = sample["metadata"]["name"]
+        run(ns, "create", "-f", "-", manifest=sample)
+        try:
+            for obj in ["networkpolicy/default-deny", "networkpolicy/allow-dns", "resourcequota/team-quota",
+                        "limitrange/team-defaults", "rolebinding/team-developers"]:
+                run(ns, "wait", "--for=create", obj, "--timeout=90s")
+            verify_team(ns, B, A)
+            require(get(ns, "limitrange", "team-defaults")["spec"]["limits"][0]["default"]["cpu"] == "500m",
+                    "Missing default CPU limit")
+        finally:
+            run(ns, "delete", "namespace", ns, "--wait=false")
     verify_team(A, B)
     verify_team(B, A)
     verify_repair()

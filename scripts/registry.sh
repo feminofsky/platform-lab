@@ -40,7 +40,7 @@ case "${1:-}" in
       docker network connect kind "$id"
     fi
     ;;
-  smoke|trust|image-test)
+  smoke|trust|image-test|vendor-promote)
     if [[ -z $id ]]; then echo 'Run make up first.' >&2; exit 1; fi
     ;;
   *) exit 2 ;;
@@ -63,6 +63,14 @@ help: \"https://kind.sigs.k8s.io/docs/user/local-registry/\"" \
     --dry-run=client -o yaml | "${kube[@]}" apply -f -
   echo "Registry ready at $address"
   exit 0
+fi
+
+if [[ $1 == vendor-promote ]]; then
+  ip=$(docker inspect -f '{{.NetworkSettings.Networks.kind.IPAddress}}' "$id")
+  [[ -n $ip && -s $LAB_KEYS/cosign.pub ]]
+  [[ $("${kube[@]}" -n kyverno get cm lab-registry -o jsonpath='{.data.address}') == "$ip" ]]
+  [[ $("${kube[@]}" -n kyverno get cm lab-registry -o jsonpath='{.data.cosign\.pub}') == "$(cat "$LAB_KEYS/cosign.pub")" ]]
+  exec python3 -u "$root/scripts/intake.py" promote
 fi
 
 if [[ $1 == trust ]]; then

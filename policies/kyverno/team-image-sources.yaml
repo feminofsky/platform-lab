@@ -1,0 +1,43 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: team-image-sources
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  evaluation:
+    admission: {enabled: true}
+    background: {enabled: false}
+  autogen:
+    podControllers:
+      controllers: []
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - {key: platform/team, operator: Exists}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+  variables:
+    - name: containers
+      expression: >-
+        object.spec.containers + object.spec.?initContainers.orValue([]) +
+        object.spec.?ephemeralContainers.orValue([])
+  validations:
+    - expression: |-
+        variables.containers.all(c,
+        // BEGIN reviewed images
+          (c.image == 'localhost:5001/platform-lab/vendor/wolfi-base@sha256:f40f55d3d0d1173e24e20d01edc257837358924597926ee04ddf56c809c30fab') ||
+          (c.image == 'localhost:5001/platform-lab/vendor/wolfi-base@sha256:40c8b6996a303a976b260b50379ff4e541755e39c9d9b9f3fa408e379fce57ff') ||
+        // END reviewed images
+          // Existing HTTP starter and DNS hook. No other public BusyBox digest is allowed.
+          c.image.matches('^(docker[.]io/library/)?busybox(:1[.]37[.]0)?@sha256:adfef5f4800c15bc6e1abf1ea2c6545cf9b4584b28d35014f5b9cd9569b17cdb$') ||
+          c.image.matches('^localhost:5001/platform-lab/registry-smoke(:1[.]0[.]0(@sha256:[a-f0-9]{64})?|@sha256:[a-f0-9]{64})$') ||
+          c.image.matches('^ghcr[.]io/feminofsky/payments-service@sha256:[a-f0-9]{64}$') ||
+          (c.image.matches('^ghcr[.]io/feminofsky/[a-z0-9-]+@sha256:[a-f0-9]{64}$') &&
+           resource.get('policies.kyverno.io/v1', 'imagevalidatingpolicies', '',
+             'verify-' + c.image.split('/')[2].split('@')[0]).spec.validationActions == ['Deny'])
+        )
+      message: "Team Pods require an approved image digest or a trusted platform release."

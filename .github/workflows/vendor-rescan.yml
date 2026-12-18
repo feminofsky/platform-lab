@@ -1,0 +1,35 @@
+name: Rescan third-party images
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - supply-chain/**
+      - scripts/intake.py
+      - scripts/intake-tools.sh
+      - .github/workflows/vendor-rescan.yml
+      - policies/kyverno/team-image-sources.yaml
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash scripts/intake-tools.sh
+      - name: Fail on expired exceptions, missing evidence or disallowed findings
+        run: python3 scripts/intake.py scan --arch "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: vendor-evidence-${{ matrix.arch }}
+          path: ${{ runner.temp }}/intake/
+          retention-days: 7
+          if-no-files-found: error

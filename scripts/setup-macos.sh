@@ -11,7 +11,7 @@ if ! command -v brew >/dev/null; then
 fi
 
 brew tap hashicorp/tap
-packages=(kind kubernetes-cli helm hashicorp/tap/terraform argocd kyverno cosign gh colima)
+packages=(kind kubernetes-cli helm hashicorp/tap/terraform argocd kyverno cosign gh colima trivy crane)
 # Docker Desktop may already supply the client.
 if ! command -v docker >/dev/null; then
   packages+=(docker)

@@ -1,0 +1,10 @@
+{
+  "images": {
+    "wolfi-base": {
+      "source": "cgr.dev/chainguard/wolfi-base",
+      "amd64": "sha256:f40f55d3d0d1173e24e20d01edc257837358924597926ee04ddf56c809c30fab",
+      "arm64": "sha256:40c8b6996a303a976b260b50379ff4e541755e39c9d9b9f3fa408e379fce57ff"
+    }
+  },
+  "exceptions": []
+}

@@ -29,11 +29,11 @@ check_nodes() {
 
 case "${1:-}" in
   status) check_nodes; exit 0 ;;
-  validate|plan|apply|destroy|smoke|trust|image-test) ;;
-  *) echo 'Expected validate, plan, apply, status, smoke, trust, image-test or destroy' >&2; exit 2 ;;
+  validate|plan|apply|destroy|smoke|trust|image-test|vendor-promote) ;;
+  *) echo 'Expected validate, plan, apply, status, smoke, trust, image-test, vendor-promote or destroy' >&2; exit 2 ;;
 esac
 
-if [[ $1 != smoke && $1 != trust && $1 != image-test ]]; then
+if [[ $1 != smoke && $1 != trust && $1 != image-test && $1 != vendor-promote ]]; then
   terraform fmt -check -recursive ../..
   terraform init -input=false -lockfile=readonly
   terraform validate
@@ -77,7 +77,7 @@ case "$1" in
     check_nodes
     "$scripts/registry.sh" up
     ;;
-  smoke|trust|image-test) "$scripts/registry.sh" "$1" ;;
+  smoke|trust|image-test|vendor-promote) "$scripts/registry.sh" "$1" ;;
   destroy)
     terraform destroy
     "$scripts/registry.sh" down

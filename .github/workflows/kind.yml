@@ -29,6 +29,8 @@ jobs:
           python3 -m pip install --only-binary=:all: PyYAML==6.0.3
           python3 scripts/pr-check.py
           python3 -m unittest discover -s tests/runtime
+          python3 -m unittest discover -s tests/supply
+          python3 scripts/intake.py check
           kubectl kustomize policies/kyverno | python3 scripts/check-policy-apis.py
 
   cluster:
@@ -200,6 +202,12 @@ jobs:
         run: |
           make runtime-test
           kubectl --kubeconfig terraform/envs/local-kind/kubeconfig wait --for=delete namespace/runtime-drill --timeout=120s
+      - name: Install pinned Trivy and crane
+        run: bash scripts/intake-tools.sh
+      - name: Scan and attest reviewed third-party manifests in the disposable registry
+        run: make vendor-promote
+      - name: Require signed evidence and reject direct imports in team namespaces
+        run: make vendor-test
       - name: Verify signed GHCR release and reject SBOM-only payments images
         run: python3 -u scripts/check-payments.py
       - name: Verify signed and unsigned registry images against the Git policy

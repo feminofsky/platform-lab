@@ -1,0 +1,41 @@
+rule_files:
+  - ../../platform/observability/files/rules.yml
+evaluation_interval: 10s
+tests:
+  - name: Outage exhausts the budget and recovery clears the critical alert
+    interval: 10s
+    input_series:
+      - series: 'lab_probe_success{service="hello",team="platform"}'
+        values: '1 0x15 1x15'
+    promql_expr_test:
+      - expr: lab:budget_remaining:ratio24h
+        eval_time: 0m
+        exp_samples:
+          - labels: 'lab:budget_remaining:ratio24h{service="hello",team="platform"}'
+            value: 1
+      - expr: lab:budget_remaining:ratio24h
+        eval_time: 10s
+        exp_samples:
+          - labels: 'lab:budget_remaining:ratio24h{service="hello",team="platform"}'
+            value: -499
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: HelloUnavailable
+        exp_alerts: []
+      - eval_time: 90s
+        alertname: HelloUnavailable
+        exp_alerts:
+          - exp_labels: {service: hello, team: platform, severity: critical}
+            exp_annotations:
+              summary: The synthetic request to hello has failed for a minute.
+              runbook: docs/observability.md#hello-unavailable
+      - eval_time: 150s
+        alertname: FastBudgetBurn
+        exp_alerts:
+          - exp_labels: {service: hello, team: platform, severity: warning}
+            exp_annotations:
+              summary: Hello is consuming over 14.4 times its availability budget.
+              runbook: docs/observability.md#hello-unavailable
+      - eval_time: 3m
+        alertname: HelloUnavailable
+        exp_alerts: []

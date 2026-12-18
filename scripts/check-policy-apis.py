@@ -12,7 +12,8 @@ def check(doc, source):
     if not isinstance(doc, dict):
         return
     kind = doc.get("kind")
-    version = doc.get("apiVersion", "")
+    # Grafana provisioning uses a numeric apiVersion. Only string group names match here.
+    version = str(doc.get("apiVersion", ""))
     if kind == "List":
         for item in doc["items"]:
             check(item, source)

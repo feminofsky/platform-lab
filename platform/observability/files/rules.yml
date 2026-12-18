@@ -1,0 +1,33 @@
+groups:
+  - name: service-health
+    rules:
+      - record: lab:availability:ratio24h
+        expr: avg_over_time(lab_probe_success[24h])
+      - record: lab:budget_remaining:ratio24h
+        expr: 1 - (1 - lab:availability:ratio24h) / 0.001
+      - alert: HelloUnavailable
+        expr: lab_probe_success == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: The synthetic request to hello has failed for a minute.
+          runbook: docs/observability.md#hello-unavailable
+      - alert: FastBudgetBurn
+        expr: (1 - avg_over_time(lab_probe_success[5m]) > 0.0144) and (1 - avg_over_time(lab_probe_success[1h]) > 0.0144)
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: Hello is consuming over 14.4 times its availability budget.
+          runbook: docs/observability.md#hello-unavailable
+      - alert: MonitoringGap
+        expr: up == 0 or lab_quota_read_ok == 0 or absent_over_time(lab_probe_success[1m]) or (time() - lab_probe_timestamp_seconds > 45)
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: A scrape, quota read or synthetic measurement is missing.
+          runbook: docs/observability.md#monitoring-gap
+      - alert: Watchdog
+        expr: vector(1)
+        labels: {severity: none, team: platform}
+        annotations:
+          summary: Continuous test of local notification delivery.

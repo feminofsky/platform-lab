@@ -1,0 +1,52 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+{{- range $app := list "observer" "telemetry" }}
+{{- $observer := eq $app "observer" }}
+{{- $peer := ternary "telemetry" "observer" $observer }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $app }}
+spec:
+  podSelector:
+    matchLabels: {app: {{ $app }}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: {{ $peer }}}
+      ports:
+        - {protocol: TCP, port: {{ ternary 8080 4318 $observer }}}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: {{ $peer }}}
+      ports:
+        - {protocol: TCP, port: {{ ternary 4318 8080 $observer }}}
+    {{- if $observer }}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: hello}
+          podSelector:
+            matchLabels: {app: hello}
+      ports:
+        - {protocol: TCP, port: 8080}
+    {{- end }}
+{{- end }}

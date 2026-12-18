@@ -104,7 +104,7 @@ def validate_render(objects, managed):
     if len(seen) != len(expected) or set(seen) != expected:
         raise ValueError('Namespace ownership and AppProject grants differ')
     namespaces = [o for o in objects if o['kind'] == 'Namespace' and
-                  o['metadata']['name'] not in (*FIXED, 'hello', 'kyverno')]
+                  o['metadata']['name'] not in (*FIXED, 'hello', 'kyverno', 'observability')]
     if len(namespaces) != len(managed):
         raise ValueError('Unexpected rendered namespace count')
     for obj in namespaces:

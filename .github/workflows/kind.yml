@@ -65,6 +65,12 @@ jobs:
             echo "The API guard accepted a deprecated policy"
             exit 1
           fi
+      - name: Check monitoring permissions and simulate alert firing and recovery
+        run: |
+          helm lint --strict platform/observability platform/quota-readers
+          python3 tests/observability/render.py
+          image=$(python3 -c "import yaml; print(yaml.safe_load(open('platform/observability/values.yaml'))['images']['prometheus'])")
+          docker run --rm --network none --entrypoint=/bin/promtool -v "$PWD:/src:ro" -w /src "$image" test rules tests/observability/rules-test.yml
       - name: Check CEL validations with deprecations treated as errors
         run: |
           archive=kyverno-cli_v1.20.0_linux_x86_64.tar.gz
@@ -180,6 +186,10 @@ jobs:
         env:
           HELLO_TIMEOUT: '900'
         run: scripts/check-hello.sh 2
+      - name: Verify Argo monitoring, quota access, alert delivery, synthetic logs and distributed traces
+        env:
+          EXPECTED_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: make sre-test
       - name: Verify signed GHCR release and reject SBOM-only payments images
         run: python3 -u scripts/check-payments.py
       - name: Verify signed and unsigned registry images against the Git policy
@@ -214,6 +224,13 @@ jobs:
           kubectl -n argocd get applicationsets -o custom-columns='SET:.metadata.name,DETAIL:.status.conditions[*].message' || true
           kubectl get pods,jobs -A -l service -o wide || true
           kubectl -n argocd get applications -l platform-lab.dev/catalog -o json | jq '.items[] | {app:.metadata.name, results:.status.operationState.syncResult.resources}' || true
+          kubectl -n argocd get application root -o json | jq '.status.resources[]? | select(.status != "Synced")' || true
+          kubectl -n observability get pods,events || true
+          for container in grafana prometheus alertmanager otel tempo loki synthetic; do
+            kubectl -n observability logs deploy/telemetry -c "$container" --tail=12 || true
+            kubectl -n observability logs deploy/telemetry -c "$container" --previous --tail=80 | grep -iE 'error|failed|permission|read-only' | tail -6 || true
+          done
+          kubectl -n observability logs deploy/observer --tail=8 || true
           kubectl -n kyverno get pods || true
           kubectl get imagevalidatingpolicies.policies.kyverno.io -o json | jq '.items[] | {name: .metadata.name, status: .status.conditionStatus}' || true
           kubectl -n kyverno logs deployment/kyverno-admission-controller -c kyverno --tail=300 |

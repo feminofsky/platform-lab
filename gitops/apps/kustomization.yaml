@@ -12,3 +12,4 @@ resources:
   - team-namespaces.yaml
   - catalog-projects.yaml
   - catalog-sets.yaml
+  - observability.yaml

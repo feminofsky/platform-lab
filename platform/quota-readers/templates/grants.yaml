@@ -1,0 +1,27 @@
+{{- range .Values.namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: read-team-quota
+  namespace: {{ . }}
+rules:
+  - apiGroups: [""]
+    resources: [resourcequotas]
+    resourceNames: [team-quota]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: read-team-quota
+  namespace: {{ . }}
+subjects:
+  - kind: ServiceAccount
+    namespace: observability
+    name: observer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: read-team-quota
+{{- end }}

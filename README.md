@@ -5,6 +5,8 @@ from Git, verify its image signature and reject an unsigned deployment.
 The challenge is complete when a fresh cluster can reproduce both outcomes
 and be torn down cleanly.
 
+After Argo CD syncs, run `make sre-test` and `make grafana-ui` to inspect [service reliability, synthetic traces and team quotas](docs/observability.md).
+
 ## Run the four-node lab
 
 From the repository root, run **`make up`**. With the prerequisites below

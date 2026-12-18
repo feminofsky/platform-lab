@@ -1,0 +1,142 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: observer
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: observability
+data:
+{{ (.Files.Glob "files/*").AsConfig | indent 2 }}
+{{- range $name := list "telemetry" "observer" }}
+{{- $stack := eq $name "telemetry" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ $name }}
+  ports:
+    - name: http
+      port: {{ ternary 4318 8080 $stack }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+        team: platform
+        cost-centre: lab
+      annotations:
+        checksum/config: {{ ($.Files.Glob "files/*").AsConfig | sha256sum | quote }}
+    spec:
+      enableServiceLinks: false
+      {{- if not $stack }}
+      serviceAccountName: observer
+      {{- end }}
+      automountServiceAccountToken: {{ not $stack }}
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 2000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        {{- $containers := ternary (list "prometheus" "alertmanager" "loki" "tempo" "otel" "grafana" "synthetic") (list "observer") $stack }}
+        {{- $mem := dict "prometheus" 512 "alertmanager" 128 "loki" 512 "tempo" 512 "otel" 192 "grafana" 512 "synthetic" 64 "observer" 64 }}
+        {{- range $c := $containers }}
+        {{- $python := or (eq $c "synthetic") (eq $c "observer") }}
+        - name: {{ $c }}
+          image: {{ index $.Values.images (ternary "python" $c $python) }}
+          securityContext:
+            runAsUser: {{ ternary 472 10001 (eq $c "grafana") }}
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 25m, memory: {{ div (index $mem $c) 4 }}Mi}
+            limits: {cpu: 750m, memory: {{ index $mem $c }}Mi}
+          env:
+            - {name: GOMAXPROCS, value: "2"}
+            {{- if eq $c "observer" }}
+            - name: TEAMS
+              value: {{ $.Values.teams | toJson | quote }}
+            {{- end }}
+            {{- if eq $c "grafana" }}
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "true"}
+            - {name: GF_AUTH_ANONYMOUS_ORG_ROLE, value: Viewer}
+            - {name: GF_AUTH_DISABLE_LOGIN_FORM, value: "true"}
+            - {name: GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION, value: "true"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false"}
+            - {name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}
+            - {name: GF_PATHS_DATA, value: /data}
+            - {name: GF_PATHS_PLUGINS, value: /data/plugins}
+            - name: GF_PLUGINS_DISABLE_PLUGINS
+              value: cloudwatch,elasticsearch,grafana-azure-monitor-datasource,grafana-postgresql-datasource,grafana-pyroscope-datasource,influxdb,jaeger,mssql,mysql,opentsdb,stackdriver,zipkin
+            - {name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH, value: /dashboards/lab.json}
+            {{- end }}
+          {{- if $python }}
+          command: [python3, -B, -u, /config/observer.py]
+          {{- if not $stack }}
+          readinessProbe:
+            httpGet: {path: /health, port: 8080}
+          {{- end }}
+          {{- else if eq $c "prometheus" }}
+          args: [--config.file=/config/prometheus.yml, --storage.tsdb.path=/data, --storage.tsdb.retention.time=25h, --storage.tsdb.retention.size=400MB]
+          readinessProbe:
+            httpGet: {path: /-/ready, port: 9090}
+          {{- else if eq $c "alertmanager" }}
+          args: [--config.file=/config/alertmanager.yml, --storage.path=/data, "--cluster.listen-address="]
+          readinessProbe:
+            httpGet: {path: /-/ready, port: 9093}
+          {{- else if eq $c "otel" }}
+          args: [--config=/config/collector.yml]
+          readinessProbe:
+            tcpSocket: {port: 4318}
+          {{- else if eq $c "grafana" }}
+          readinessProbe:
+            httpGet: {path: /api/health, port: 3000}
+            timeoutSeconds: 5
+          {{- else }}
+          args: [-config.file=/config/{{ $c }}.yml]
+          readinessProbe:
+            httpGet: {path: /ready, port: {{ ternary 3100 3200 (eq $c "loki") }}}
+          {{- end }}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: {{ $c }}, mountPath: /tmp}
+            {{- if eq $c "tempo" }}
+            # Tempo 3 also writes its live store and scheduler cache here.
+            - {name: tempo, mountPath: /var/tempo}
+            {{- else }}
+            - {name: {{ $c }}, mountPath: /data}
+            {{- end }}
+            {{- if eq $c "grafana" }}
+            - {name: config, mountPath: /etc/grafana/provisioning/datasources/lab.yaml, subPath: datasources.yaml, readOnly: true}
+            - {name: config, mountPath: /etc/grafana/provisioning/dashboards/lab.yaml, subPath: dashboards.yaml, readOnly: true}
+            - {name: config, mountPath: /dashboards/lab.json, subPath: lab.json, readOnly: true}
+            {{- end }}
+        {{- end }}
+      volumes:
+        - name: config
+          configMap: {name: observability}
+        {{- range $c := $containers }}
+        - name: {{ $c }}
+          emptyDir: {sizeLimit: 600Mi}
+        {{- end }}
+{{- end }}

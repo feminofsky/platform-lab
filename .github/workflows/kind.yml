@@ -223,8 +223,8 @@ jobs:
         run: make policy-test
       - name: Verify generated team resources, drift repair, DNS, isolation and quota rejection
         run: make team-test
-      - name: Read the payments Argo CD application and deployment for OpenRiti
-        run: python3 scripts/management_status.py --require-workload
+      - name: Read payments deployment and scoped Team A quota telemetry for OpenRiti
+        run: python3 scripts/management_status.py --require-workload --require-observability
       - name: Verify root ownership and watch Argo CD undo a kubectl edit
         run: make self-heal
       - name: Watch main for policy promotion and verify rejection

@@ -27,7 +27,7 @@ spec:
       name: ${metadata.workflowRunName}
       namespace: ${metadata.namespace}
     spec:
-      serviceAccountName: infrastructure-runner
+      serviceAccountName: workflow-sa
       arguments:
         parameters:
           - {name: request_id, value: '${parameters.request_id}'}
@@ -43,7 +43,7 @@ metadata:
 spec:
   entrypoint: terraform
   activeDeadlineSeconds: 360
-  serviceAccountName: infrastructure-runner
+  serviceAccountName: workflow-sa
   volumes:
     - name: module
       configMap: {name: infrastructure-module}

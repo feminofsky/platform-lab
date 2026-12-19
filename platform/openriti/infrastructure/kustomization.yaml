@@ -6,7 +6,7 @@ resources:
   - workflow.yaml
 configMapGenerator:
   - name: infrastructure-module
-    namespace: workflows-default
+    namespace: workflows-infrastructure
     files:
       - main.tf
       - profiles.json

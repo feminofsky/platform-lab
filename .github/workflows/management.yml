@@ -65,9 +65,10 @@ jobs:
           kubectl -n argocd get application infrastructure-catalog -o json | jq '.status.resources[]? | select(.status != "Synced")'
           kubectl get clusterworkflow.openchoreo.dev request-infrastructure -o json | jq '.spec'
           kubectl get clusterworkflowtemplate.argoproj.io request-infrastructure -o json | jq '.spec'
-          kubectl get workflowruns.openchoreo.dev -o json | jq '.items[].status.conditions'
+          kubectl get workflowruns.openchoreo.dev -A -o json | jq '.items[].status.conditions'
           kubectl get workflows.argoproj.io -A
           kubectl -n workflows-default logs --all-containers=false -c main -l workflows.argoproj.io/workflow --tail=30 || true
+          kubectl -n workflows-infrastructure logs --all-containers=false -c main -l workflows.argoproj.io/workflow --tail=30 || true
           kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -25
           for ns in openchoreo-control-plane openchoreo-workflow-plane; do
             kubectl -n "$ns" get deployments,certificates

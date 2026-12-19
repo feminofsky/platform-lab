@@ -14,7 +14,7 @@ import infrastructure_review as review
 
 
 def run(name='example', profile='compute-small'):
-    return {'kind': 'WorkflowRun', 'metadata': {'namespace': 'default'},
+    return {'kind': 'WorkflowRun', 'metadata': {'namespace': 'infrastructure'},
             'spec': {'workflow': {'kind': 'ClusterWorkflow', 'name': 'request-infrastructure',
                                   'parameters': {'request_id': name, 'profile': profile}}},
             'status': {'conditions': [{'type': 'WorkflowSucceeded', 'status': 'True'}]}}
@@ -50,6 +50,9 @@ class InfrastructureTests(unittest.TestCase):
     def test_rejects_other_workflows_and_failed_runs(self):
         obj = run()
         self.assertEqual(review.request(obj), ('example', 'compute-small'))
+        obj['metadata']['namespace'] = 'default'
+        self.assertIsNone(review.request(obj))
+        obj = run()
         obj['status']['conditions'] = []
         self.assertIsNone(review.request(obj))
         obj = run()
@@ -133,9 +136,13 @@ class InfrastructureTests(unittest.TestCase):
         wf = next(o for o in objects if o['kind'] == 'ClusterWorkflow')
         schema = wf['spec']['parameters']['openAPIV3Schema']
         self.assertEqual(set(schema['properties']['profile']['enum']), set(review.PROFILES))
-        self.assertEqual(wf['spec']['runTemplate']['spec']['serviceAccountName'], 'infrastructure-runner')
+        self.assertEqual(wf['spec']['runTemplate']['spec']['serviceAccountName'], 'workflow-sa')
         binding = next(o for o in objects if o['kind'] == 'AuthzRoleBinding')
         self.assertEqual(binding['spec']['roleMappings'][0]['conditions'][0]['expression'],
                          'resource.workflow == "request-infrastructure"')
+        self.assertEqual(binding['metadata']['namespace'], 'infrastructure')
+        for name in ('infrastructure-create', 'infrastructure-backend'):
+            rb = next(o for o in objects if o['kind'] == 'RoleBinding' and o['metadata']['name'] == name)
+            self.assertEqual(rb['subjects'], [{'kind': 'ServiceAccount', 'name': 'workflow-sa', 'namespace': 'workflows-infrastructure'}])
         net = next(o for o in objects if o['kind'] == 'NetworkPolicy')
         self.assertEqual(net['spec'], {'podSelector': {}, 'policyTypes': ['Ingress', 'Egress']})

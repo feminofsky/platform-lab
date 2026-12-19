@@ -96,7 +96,7 @@ The final command previews unseen requests. The optional operator-side bridge is
 
 ## Request infrastructure
 
-See [the Terraform infrastructure catalog runbook](infrastructure-catalog.md). The new request-infrastructure workflow provisions bounded Kubernetes lab compute or a deny-only policy, or records an OCI intent for resources that need a future cloud connector. Existing scratch storage remains separate.
+See [the Terraform infrastructure catalog runbook](infrastructure-catalog.md). Select the infrastructure namespace in the portal. The new request-infrastructure workflow provisions bounded Kubernetes lab compute or a deny-only policy, or records an OCI intent for resources that need a future cloud connector. Existing scratch storage remains separate.
 
 ## Verify, diagnose and clean up
 

@@ -99,7 +99,7 @@ fi
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
   infra_request() {
     local run
-    run=$("${k[@]}" -n default create -f - -o name <<YAML
+    run=$("${k[@]}" -n infrastructure create -f - -o name <<YAML
 apiVersion: openchoreo.dev/v1alpha1
 kind: WorkflowRun
 metadata:
@@ -111,8 +111,8 @@ spec:
     parameters: {request_id: $1, profile: $2}
 YAML
 )
-    "${k[@]}" -n default wait --for=condition=WorkflowCompleted "$run" --timeout=360s
-    "${k[@]}" -n default wait --for=condition=WorkflowSucceeded "$run" --timeout=5s
+    "${k[@]}" -n infrastructure wait --for=condition=WorkflowCompleted "$run" --timeout=360s
+    "${k[@]}" -n infrastructure wait --for=condition=WorkflowSucceeded "$run" --timeout=5s
   }
   probe=infra-unapproved-$RANDOM
   infra_request "$probe" compute-small
@@ -130,7 +130,12 @@ YAML
   infra_request lab-bucket object-storage-standard
   [[ $("${k[@]}" -n lab-infrastructure get configmap lab-bucket -o jsonpath='{.data.mode}') == oci-intent-only ]]
   [[ -z $("${k[@]}" -n lab-infrastructure get deployment lab-bucket --ignore-not-found -o name) ]]
-  runner=system:serviceaccount:workflows-default:infrastructure-runner
+  runner=system:serviceaccount:workflows-infrastructure:workflow-sa
+  shared=system:serviceaccount:workflows-default:workflow-sa
+  "${k[@]}" -n workflows-infrastructure get pods -l workflows.argoproj.io/workflow -o json | jq -e '.items | length > 0 and all(.[]; .spec.serviceAccountName == "workflow-sa")'
+  "${k[@]}" auth can-i --as="$runner" list secrets -n tf-infrastructure-state
+  [[ $("${k[@]}" auth can-i --as="$shared" list secrets -n tf-infrastructure-state) == no ]]
+  [[ $("${k[@]}" auth can-i --as="$shared" create deployments -n lab-infrastructure) == no ]]
   "${k[@]}" auth can-i --as="$runner" create deployments -n lab-infrastructure
   for check in 'delete deployments lab-infrastructure' 'create deployments default' 'get secrets tf-storage-state' 'get secrets lab-infrastructure' 'create persistentvolumeclaims lab-storage'; do
     read -r verb resource namespace <<< "$check"

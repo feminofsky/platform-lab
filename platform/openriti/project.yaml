@@ -15,6 +15,8 @@ spec:
     - {server: https://kubernetes.default.svc, namespace: openchoreo-control-plane}
     - {server: https://kubernetes.default.svc, namespace: openchoreo-workflow-plane}
     - {server: https://kubernetes.default.svc, namespace: workflows-default}
+    - {server: https://kubernetes.default.svc, namespace: workflows-infrastructure}
+    - {server: https://kubernetes.default.svc, namespace: infrastructure}
     - {server: https://kubernetes.default.svc, namespace: default}
     - {server: https://kubernetes.default.svc, namespace: tf-storage-state}
     - {server: https://kubernetes.default.svc, namespace: lab-storage}

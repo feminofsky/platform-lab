@@ -77,5 +77,8 @@ jobs:
       - name: Destroy disposable management cluster
         if: always()
         run: |
-          if test -s terraform/envs/local-management/terraform.tfstate; then make management-down; fi
+          if test -s terraform/envs/local-management/terraform.tfstate; then
+            # The kind provider stores disposable client credentials in state.
+            make management-down > /dev/null
+          fi
           test -z "$(docker ps -aq --filter label=io.x-k8s.kind.cluster=platform-management)"

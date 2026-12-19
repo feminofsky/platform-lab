@@ -100,19 +100,22 @@ class InfrastructureTests(unittest.TestCase):
             for name in ('main.tf', 'profiles.json', '.terraform.lock.hcl', 'approved.txt'):
                 (snapshot / name).write_bytes((src / name).read_bytes())
             fake = bin_dir / 'terraform'
-            fake.write_text('#!/bin/sh\necho "$1" >> "$TRACE"\n')
+            fake.write_text('#!/bin/sh\necho "$1" >> "$TRACE"\nif [ "$1" = init ]; then printf "%s\\n" "$@" > "$INIT_TRACE"; fi\n')
             fake.chmod(0o755)
             script = root / 'runner.sh'
             script.write_text((src / 'run.sh').read_text().replace('/module/', str(module) + '/').replace('/work', str(work)))
             trace = root / 'trace'
-            base = dict(os.environ, PATH=str(bin_dir) + ':' + os.environ['PATH'], TRACE=str(trace))
+            init_trace = root / 'init-trace'
+            base = dict(os.environ, PATH=str(bin_dir) + ':' + os.environ['PATH'], TRACE=str(trace), INIT_TRACE=str(init_trace))
             for name, profile, expected in [('new-id', 'compute-small', ['init', 'plan']),
+                                             ('new-id-123', 'compute-small', ['init', 'plan']),
                                              ('lab-compute', 'compute-medium', ['init', 'plan']),
                                              ('lab-compute', 'compute-small', ['init', 'plan', 'apply'])]:
                 trace.write_text('')
                 subprocess.run(['sh', str(script)], env=dict(base, TF_VAR_request_id=name, TF_VAR_profile=profile),
                                check=True, stdout=subprocess.PIPE)
                 self.assertEqual(trace.read_text().splitlines(), expected)
+                self.assertIn('-backend-config=secret_suffix=infra-' + name + '-receipt', init_trace.read_text().splitlines())
             trace.write_text('')
             bad = subprocess.run(['sh', str(script)], env=dict(base, TF_VAR_request_id='bad/id', TF_VAR_profile='compute-small'))
             self.assertNotEqual(bad.returncode, 0)

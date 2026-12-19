@@ -18,7 +18,7 @@ Existing request-scratch provisions persistent storage in lab-storage. Research 
 ## Workflow
 
 1. Run `make management-up` from updated main and `make management-ui`.
-2. Select request-infrastructure and enter a synthetic ID, e.g. `example-compute`, with `compute-small`. The runner plans against a per-name Kubernetes state secret/lease in tf-infrastructure-state. A successful unapproved run is plan-only.
+2. Select request-infrastructure and enter a synthetic ID, e.g. `example-compute`, with `compute-small`. The runner plans against a per-name Kubernetes state secret/lease in tf-infrastructure-state (suffix infra-ID-receipt, including for IDs ending in digits). A successful unapproved run is plan-only.
 3. From the operator host, preview requests with `python3 scripts/infrastructure_review.py`. For explicit public PR creation only, use `python3 scripts/infrastructure_review.py --publish --watch`. Never place names of people, clients, confidential research or credentials in identifiers. The operator must verify who requested it and the plan before approving. The bridge validates the catalog revision and only proposes an append to approved.txt.
 4. Merge a reviewed approval, wait for infrastructure-catalog to sync main, then submit the same exact ID/profile again. Terraform creates and applies a fresh saved plan only when approved.txt contains that exact pair. Check the result with the commands below. A repeated apply uses the same state; resizing, changing profiles and deletion are not supported.
 

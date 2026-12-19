@@ -111,7 +111,8 @@ spec:
     parameters: {request_id: $1, profile: $2}
 YAML
 )
-    "${k[@]}" -n default wait --for=condition=WorkflowSucceeded "$run" --timeout=360s
+    "${k[@]}" -n default wait --for=condition=WorkflowCompleted "$run" --timeout=360s
+    "${k[@]}" -n default wait --for=condition=WorkflowSucceeded "$run" --timeout=5s
   }
   probe=infra-unapproved-$RANDOM
   infra_request "$probe" compute-small

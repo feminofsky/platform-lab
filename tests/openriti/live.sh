@@ -29,6 +29,7 @@ YAML
 }
 probe=unapproved-$RANDOM
 request "$probe"
+python3 scripts/storage_review.py | grep -Fx "Would propose $probe 1Gi"
 [[ -z $("${k[@]}" -n lab-storage get pvc "$probe" --ignore-not-found -o name) ]]
 request payments-scratch
 uid=$("${k[@]}" -n lab-storage get pvc payments-scratch -o jsonpath='{.metadata.uid}')
@@ -36,3 +37,38 @@ uid=$("${k[@]}" -n lab-storage get pvc payments-scratch -o jsonpath='{.metadata.
 request payments-scratch
 [[ $uid == "$("${k[@]}" -n lab-storage get pvc payments-scratch -o jsonpath='{.metadata.uid}')" ]]
 echo 'Unapproved request stayed plan-only. Approved request created one stable claim.'
+python3 tests/openriti/catalog.py
+
+# First-consumer binding probe, restricted to the disposable CI cluster.
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+  "${k[@]}" create -f - <<'YAML'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: scratch-reader
+  namespace: lab-storage
+spec:
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: 90
+  restartPolicy: Never
+  securityContext:
+    fsGroup: 65532
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile: {type: RuntimeDefault}
+  volumes:
+    - name: scratch
+      persistentVolumeClaim: {claimName: payments-scratch}
+  containers:
+    - name: check
+      image: busybox:1.37.0@sha256:adfef5f4800c15bc6e1abf1ea2c6545cf9b4584b28d35014f5b9cd9569b17cdb
+      command: ["/bin/sh", "-ec", "echo ok > /data/probe && grep -qx ok /data/probe"]
+      volumeMounts: [{name: scratch, mountPath: /data}]
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+YAML
+  "${k[@]}" -n lab-storage wait --for=jsonpath='{.status.phase}'=Succeeded pod/scratch-reader --timeout=100s
+  "${k[@]}" -n lab-storage wait --for=jsonpath='{.status.phase}'=Bound pvc/payments-scratch --timeout=10s
+fi

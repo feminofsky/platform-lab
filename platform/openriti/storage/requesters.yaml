@@ -1,0 +1,40 @@
+apiVersion: openchoreo.dev/v1alpha1
+kind: ClusterAuthzRole
+metadata:
+  name: scratch-discovery
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  actions: ["clusterworkflow:view", "namespace:view"]
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: ClusterAuthzRoleBinding
+metadata:
+  name: scratch-discovery
+spec:
+  entitlement: {claim: groups, value: scratch-requesters}
+  effect: allow
+  roleMappings:
+    - roleRef: {kind: ClusterAuthzRole, name: scratch-discovery}
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: AuthzRole
+metadata:
+  name: scratch-submit
+  namespace: default
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  actions: ["workflow:view", "workflowrun:view", "workflowrun:create"]
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: AuthzRoleBinding
+metadata:
+  name: scratch-submit
+  namespace: default
+spec:
+  entitlement: {claim: groups, value: scratch-requesters}
+  effect: allow
+  roleMappings:
+    - roleRef: {kind: AuthzRole, name: scratch-submit}
+      conditions:
+        - actions: ["workflowrun:create"]
+          expression: 'resource.workflow == "request-scratch"'

@@ -6,7 +6,7 @@ case "$TF_VAR_claim" in *[!a-z0-9-]*|[!a-z]*|*-|?|??|"") exit 2;; esac
 case "$TF_VAR_size" in 1Gi|2Gi) ;; *) exit 2;; esac
 cd /work
 cp /module/main.tf /module/.terraform.lock.hcl .
-terraform init -input=false -lockfile=readonly -backend-config="secret_suffix=$TF_VAR_claim"
+terraform init -input=false -lockfile=readonly -backend-config="secret_suffix=${TF_VAR_claim}-claim"
 terraform plan -no-color -lock-timeout=60s -input=false -out=/work/plan
 if ! grep -Fxq "$TF_VAR_claim $TF_VAR_size" /module/approved.txt; then
   echo 'Plan only. Awaiting an exact Git approval for this claim and size.'

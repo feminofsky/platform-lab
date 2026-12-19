@@ -27,3 +27,5 @@ spec:
     - {group: admissionregistration.k8s.io, kind: MutatingWebhookConfiguration}
     - {group: argoproj.io, kind: ClusterWorkflowTemplate}
     - {group: openchoreo.dev, kind: ClusterWorkflow}
+    - {group: openchoreo.dev, kind: ClusterAuthzRole}
+    - {group: openchoreo.dev, kind: ClusterAuthzRoleBinding}

@@ -11,6 +11,8 @@ For a fresh cluster, see [runtime security and the containment drill](docs/runti
 
 For third-party workloads, see [how to scan, sign and admit a reviewed image](docs/supply-chain.md).
 
+For a separate management cluster and developer-requested Terraform storage, see the [OpenRiti lab](docs/openriti.md).
+
 ## Run the four-node lab
 
 From the repository root, run **`make up`**. With the prerequisites below

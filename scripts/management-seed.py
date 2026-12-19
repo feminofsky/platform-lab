@@ -17,6 +17,11 @@ def seed(raw):
     data = yaml.safe_load(raw)['bootstrap']['scripts']
     schema, admin, *others = yaml.safe_load_all(data['50-user-schema-and-users.yaml'])
     group = next(x for x in others if x.get('name') == 'admins')
+    developer = next(x for x in others if x.get('attributes', {}).get('username') == 'developer@openchoreo.dev')
+    team = next(x for x in others if x.get('name') == 'developers')
+    team.update(name='scratch-requesters', description='Lab storage requests only')
+    dev_password = 'Dev!' + secrets.token_hex(20)
+    developer['credentials']['password'] = dev_password
     schema['allowSelfRegistration'] = False
     password = 'Lab!' + secrets.token_hex(20)
     admin['credentials']['password'] = password
@@ -28,9 +33,9 @@ def seed(raw):
     cors['value']['allowedOrigins'] = ['http://localhost:7007']
     return [('thunder', 'identity-seed', {
         '49-cors.yaml': yaml.safe_dump(cors),
-        '50-users.yaml': yaml.safe_dump_all([schema, admin, group]),
+        '50-users.yaml': yaml.safe_dump_all([schema, admin, developer, group, team]),
         '51-app.yaml': yaml.safe_dump(client),
-        'login': password,
+        'login': password, 'developer-login': dev_password,
     }), (CP, 'backstage-secrets', {
         'backend-secret': secrets.token_urlsafe(36),
         'client-secret': cfg['clientSecret'], 'jenkins-api-key': 'unused',

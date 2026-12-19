@@ -50,12 +50,17 @@ jobs:
         run: |
           export KUBECONFIG="$PWD/terraform/envs/local-management/kubeconfig"
           test -s "$KUBECONFIG" || exit 0
+          set +e
           kubectl get pods,jobs,pvc -A
-          kubectl -n argocd get applications -o json | jq '.items[] | [.metadata.name,.status.sync.status,.status.health.status,.status.conditions,.status.operationState.message]'
+          kubectl -n argocd get applications -o json | jq '.items[] | [.metadata.name,.status.sync.status,.status.health.status,.status.conditions,.status.operationState.message, [.status.resources[]? | select(.status != "Synced") | .name], [.status.operationState.syncResult.resources[]? | select(.status=="SyncFailed") | .message]]'
           kubectl get workflowruns.openchoreo.dev -o json | jq '.items[].status.conditions'
           kubectl get workflows.argoproj.io -A
           kubectl -n workflows-default logs --all-containers=false -c main -l workflows.argoproj.io/workflow --tail=30 || true
           kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -25
+          for ns in openchoreo-control-plane openchoreo-workflow-plane; do
+            kubectl -n "$ns" get deployments,certificates
+          done
+          exit 0
       - name: Destroy disposable management cluster
         if: always()
         run: |

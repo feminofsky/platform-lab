@@ -52,7 +52,7 @@ helm upgrade --install cilium oci://quay.io/cilium/charts/cilium --version 1.20.
 "${k[@]}" wait node --all --for=condition=Ready --timeout=180s
 cpns=openchoreo-control-plane
 wpns=openchoreo-workflow-plane
-for ns in thunder "$cpns" "$wpns"; do
+for ns in workflows-default thunder "$cpns" "$wpns"; do
   "${k[@]}" create ns "$ns" --dry-run=client -o yaml | "${k[@]}" apply -f -
 done
 tmp=$(mktemp -d)
@@ -71,9 +71,9 @@ sync_app() {
   sed "s/targetRevision: main/targetRevision: $revision/" "platform/openriti/$1.yaml" | "${a[@]}" apply -f -
 }
 wait_app() {
-  "${a[@]}" wait --for=create "applications.argoproj.io/$1" --timeout=420s
-  "${a[@]}" wait --for=jsonpath='{.status.sync.status}'=Synced "applications.argoproj.io/$1" --timeout=420s
-  "${a[@]}" wait --for=jsonpath='{.status.health.status}'=Healthy "applications.argoproj.io/$1" --timeout=420s
+  "${a[@]}" wait --for=create "applications.argoproj.io/$1" --timeout=230s
+  "${a[@]}" wait --for=jsonpath='{.status.sync.status}'=Synced "applications.argoproj.io/$1" --timeout=230s
+  "${a[@]}" wait --for=jsonpath='{.status.health.status}'=Healthy "applications.argoproj.io/$1" --timeout=230s
 }
 sync_app root
 wait_app cert-manager

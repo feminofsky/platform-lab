@@ -1,0 +1,28 @@
+fullnameOverride: thunder
+ingress: {enabled: false}
+deployment:
+  replicaCount: 1
+  resources:
+    limits: {memory: 384Mi, cpu: 500m}
+hpa: {enabled: false}
+configuration:
+  server:
+    httpOnly: true
+    publicUrl: http://localhost:8090
+  gateClient: {hostname: localhost, port: 8090, scheme: http}
+  database:
+    config: {type: sqlite}
+    runtime_transient: {type: sqlite}
+    entity: {type: sqlite}
+    runtime_persistent: {type: sqlite}
+  passkey:
+    allowedOrigins: [http://localhost:7007]
+setup:
+  enabled: true
+  extraVolumes:
+    - name: identity-seed
+      secret: {secretName: identity-seed}
+  extraVolumeMounts:
+    - {name: identity-seed, mountPath: /opt/thunderid/bootstrap/49-cors.yaml, subPath: 49-cors.yaml}
+    - {name: identity-seed, mountPath: /opt/thunderid/bootstrap/50-users.yaml, subPath: 50-users.yaml}
+    - {name: identity-seed, mountPath: /opt/thunderid/bootstrap/51-app.yaml, subPath: 51-app.yaml}

@@ -69,3 +69,10 @@ vendor-promote:
 
 vendor-test:
 	@python3 -u scripts/vendor-test.py
+
+.PHONY: management-up management-down management-ui management-test
+management-up management-down management-ui:
+	@bash scripts/management.sh $(patsubst management-%,%,$@)
+
+management-test:
+	@bash tests/openriti/live.sh

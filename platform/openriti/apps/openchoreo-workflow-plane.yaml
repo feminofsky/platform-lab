@@ -1,0 +1,34 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openchoreo-workflow-plane
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: '2'
+spec:
+  project: management
+  source:
+    repoURL: oci://ghcr.io/openchoreo/helm-charts/openchoreo-workflow-plane
+    targetRevision: 1.3.5
+    path: .
+    helm:
+      releaseName: openchoreo-workflow-plane
+      valuesObject:
+        argo-workflows:
+          crds:
+            full: false
+          controller:
+            workflowNamespaces:
+            - workflows-default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openchoreo-workflow-plane
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
+    syncOptions:
+    - ServerSideApply=true
+    - CreateNamespace=true
+    retry:
+      limit: 4

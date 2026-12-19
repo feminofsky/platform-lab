@@ -19,7 +19,7 @@ def seed(raw):
     group = next(x for x in others if x.get('name') == 'admins')
     developer = next(x for x in others if x.get('attributes', {}).get('username') == 'developer@openchoreo.dev')
     team = next(x for x in others if x.get('name') == 'developers')
-    team.update(name='scratch-requesters', description='Lab storage requests only')
+    team.update(name='scratch-requesters', description='Lab storage, Team A service visibility and research requests')
     dev_password = 'Dev!' + secrets.token_hex(20)
     developer['credentials']['password'] = dev_password
     schema['allowSelfRegistration'] = False

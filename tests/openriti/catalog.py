@@ -54,3 +54,17 @@ with tunnel('thunder', 'thunder-service', 8090) as oidc, tunnel(
     if result['metadata']['name'] != 'request-scratch':
         raise SystemExit('Incorrect catalog entry')
     print('Verified OIDC catalog reader and anonymous denial')
+
+    for resource in ('clusterworkflows/request-research', 'namespaces/default/projects/team-a',
+                     'namespaces/default/components/payments-service'):
+        req = Request(api + '/api/v1/' + resource, headers={'Authorization': 'Bearer ' + token})
+        with client.open(req, timeout=10) as response:
+            entity = json.load(response)
+        if entity['metadata']['name'] != resource.split('/')[-1]:
+            raise SystemExit('Unexpected developer catalog resource')
+    annotations = entity['metadata']['annotations']
+    if (entity['spec']['owner']['projectName'] != 'team-a'
+            or annotations['github.com/project-slug'] != 'feminofsky/payments-service'
+            or not annotations['openchoreo.dev/description'].startswith('Team A snapshot ')):
+        raise SystemExit('Missing payments identity or status snapshot')
+    print('Verified Team A, payments snapshot and research form through the portal service identity')

@@ -104,4 +104,6 @@ $(sed 's/^/        /' "$tmp/agent")
 YAML
 sync_app catalog
 wait_app storage-catalog
+sync_app developer-catalog
+wait_app developer-catalog
 echo "Management lab ready. Use make management-ui to forward the portal."

@@ -1,0 +1,49 @@
+apiVersion: openchoreo.dev/v1alpha1
+kind: ClusterWorkflow
+metadata:
+  name: request-research
+  annotations:
+    openchoreo.dev/description: Request a temporary Team A namespace. Success records the request. Provisioning requires a reviewed platform PR.
+spec:
+  workflowPlaneRef: {kind: ClusterWorkflowPlane, name: default}
+  ttlAfterCompletion: 1d
+  parameters:
+    openAPIV3Schema:
+      type: object
+      required: [slug, duration]
+      properties:
+        slug:
+          type: string
+          description: Public lab identifier only. No personal or research data.
+          pattern: '^[a-z][a-z0-9-]{1,22}[a-z0-9]$'
+        duration:
+          type: string
+          default: 3d
+          enum: [1d, 3d, 7d]
+  runTemplate:
+    apiVersion: argoproj.io/v1alpha1
+    kind: Workflow
+    metadata:
+      name: ${metadata.workflowRunName}
+      namespace: ${metadata.namespace}
+    spec:
+      serviceAccountName: workflow-sa
+      arguments:
+        parameters:
+          - {name: slug, value: '${parameters.slug}'}
+          - {name: duration, value: '${parameters.duration}'}
+      workflowTemplateRef:
+        clusterScope: true
+        name: request-research
+---
+# Controller-only receipt. No pod, shell, Terraform state access or Git credentials.
+apiVersion: argoproj.io/v1alpha1
+kind: ClusterWorkflowTemplate
+metadata:
+  name: request-research
+spec:
+  entrypoint: receipt
+  activeDeadlineSeconds: 120
+  templates:
+    - name: receipt
+      suspend: {duration: 2s}

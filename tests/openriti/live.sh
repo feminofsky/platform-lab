@@ -37,7 +37,9 @@ uid=$("${k[@]}" -n lab-storage get pvc payments-scratch -o jsonpath='{.metadata.
 request payments-scratch
 [[ $uid == "$("${k[@]}" -n lab-storage get pvc payments-scratch -o jsonpath='{.metadata.uid}')" ]]
 echo 'Unapproved request stayed plan-only. Approved request created one stable claim.'
+make management-status
 python3 tests/openriti/catalog.py
+[[ -z $("${k[@]}" -n default get workloads.openchoreo.dev,releasebindings.openchoreo.dev -o name) ]]
 
 # First-consumer binding probe, restricted to the disposable CI cluster.
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
@@ -71,4 +73,24 @@ spec:
 YAML
   "${k[@]}" -n lab-storage wait --for=jsonpath='{.status.phase}'=Succeeded pod/scratch-reader --timeout=100s
   "${k[@]}" -n lab-storage wait --for=jsonpath='{.status.phase}'=Bound pvc/payments-scratch --timeout=10s
+fi
+
+# Keep synthetic requests out of any operator's real review queue.
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+  run=$("${k[@]}" -n default create -f - -o name <<'YAML'
+apiVersion: openchoreo.dev/v1alpha1
+kind: WorkflowRun
+metadata:
+  generateName: receipt-
+spec:
+  workflow:
+    kind: ClusterWorkflow
+    name: request-research
+    parameters: {slug: ci-probe, duration: 3d}
+YAML
+)
+  "${k[@]}" -n default wait --for=condition=WorkflowSucceeded "$run" --timeout=150s
+  python3 scripts/management_research.py | grep -F 'Would propose team-a-env-ci-probe until '
+  [[ -z $("${k[@]}" get namespace team-a-env-ci-probe --ignore-not-found -o name) ]]
+  echo 'Research request passed validation and stayed preview-only'
 fi

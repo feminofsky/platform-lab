@@ -1,0 +1,42 @@
+{
+  "compute-small": [
+    "lab-compute",
+    "100m",
+    "128Mi"
+  ],
+  "compute-medium": [
+    "lab-compute",
+    "250m",
+    "256Mi"
+  ],
+  "network-isolated": [
+    "lab-network",
+    "0",
+    "0"
+  ],
+  "database-dev": [
+    "oci-intent-only",
+    "not-defined",
+    "not-defined"
+  ],
+  "object-storage-standard": [
+    "oci-intent-only",
+    "not-defined",
+    "not-defined"
+  ],
+  "gpu-dev": [
+    "oci-intent-only",
+    "not-defined",
+    "not-defined"
+  ],
+  "dns-private": [
+    "oci-intent-only",
+    "not-defined",
+    "not-defined"
+  ],
+  "vault-read": [
+    "oci-intent-only",
+    "not-defined",
+    "not-defined"
+  ]
+}

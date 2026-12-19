@@ -106,4 +106,6 @@ sync_app catalog
 wait_app storage-catalog
 sync_app developer-catalog
 wait_app developer-catalog
+sync_app infrastructure-catalog
+wait_app infrastructure-catalog
 echo "Management lab ready. Use make management-ui to forward the portal."

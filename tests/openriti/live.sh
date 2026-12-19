@@ -94,3 +94,46 @@ YAML
   [[ -z $("${k[@]}" get namespace team-a-env-ci-probe --ignore-not-found -o name) ]]
   echo 'Research request passed validation and stayed preview-only'
 fi
+
+# Infrastructure requests on the disposable management cluster.
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+  infra_request() {
+    local run
+    run=$("${k[@]}" -n default create -f - -o name <<YAML
+apiVersion: openchoreo.dev/v1alpha1
+kind: WorkflowRun
+metadata:
+  generateName: infra-
+spec:
+  workflow:
+    kind: ClusterWorkflow
+    name: request-infrastructure
+    parameters: {request_id: $1, profile: $2}
+YAML
+)
+    "${k[@]}" -n default wait --for=condition=WorkflowSucceeded "$run" --timeout=360s
+  }
+  probe=infra-unapproved-$RANDOM
+  infra_request "$probe" compute-small
+  python3 scripts/infrastructure_review.py | grep -Fx "Would propose $probe compute-small"
+  [[ -z $("${k[@]}" -n lab-infrastructure get configmap "$probe" --ignore-not-found -o name) ]]
+  [[ -z $("${k[@]}" -n lab-infrastructure get deployment "$probe" --ignore-not-found -o name) ]]
+  infra_request lab-compute compute-small
+  "${k[@]}" -n lab-infrastructure rollout status deployment/lab-compute --timeout=120s
+  uid=$("${k[@]}" -n lab-infrastructure get deployment lab-compute -o jsonpath='{.metadata.uid}')
+  [[ -n $uid ]]
+  infra_request lab-compute compute-small
+  [[ "$uid" == "$("${k[@]}" -n lab-infrastructure get deployment lab-compute -o jsonpath='{.metadata.uid}')" ]]
+  infra_request lab-network network-isolated
+  "${k[@]}" -n lab-infrastructure get networkpolicy lab-network -o json | jq -e '.spec.policyTypes | sort == ["Egress","Ingress"]'
+  infra_request lab-bucket object-storage-standard
+  [[ $("${k[@]}" -n lab-infrastructure get configmap lab-bucket -o jsonpath='{.data.mode}') == oci-intent-only ]]
+  [[ -z $("${k[@]}" -n lab-infrastructure get deployment lab-bucket --ignore-not-found -o name) ]]
+  runner=system:serviceaccount:workflows-default:infrastructure-runner
+  "${k[@]}" auth can-i --as="$runner" create deployments -n lab-infrastructure
+  for check in 'delete deployments lab-infrastructure' 'create deployments default' 'get secrets tf-storage-state' 'get secrets lab-infrastructure' 'create persistentvolumeclaims lab-storage'; do
+    read -r verb resource namespace <<< "$check"
+    [[ $("${k[@]}" auth can-i --as="$runner" "$verb" "$resource" -n "$namespace") == no ]]
+  done
+  echo 'Verified plan-only, idempotent compute, deny policy, OCI intent only and narrow RBAC'
+fi

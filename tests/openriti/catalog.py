@@ -55,7 +55,7 @@ with tunnel('thunder', 'thunder-service', 8090) as oidc, tunnel(
         raise SystemExit('Incorrect catalog entry')
     print('Verified OIDC catalog reader and anonymous denial')
 
-    for resource in ('clusterworkflows/request-research', 'namespaces/default/projects/team-a',
+    for resource in ('clusterworkflows/request-infrastructure', 'clusterworkflows/request-research', 'namespaces/default/projects/team-a',
                      'namespaces/default/components/payments-service'):
         req = Request(api + '/api/v1/' + resource, headers={'Authorization': 'Bearer ' + token})
         with client.open(req, timeout=10) as response:

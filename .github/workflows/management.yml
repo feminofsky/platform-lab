@@ -9,6 +9,7 @@ on:
       - 'platform/openriti/**'
       - 'scripts/management*'
       - 'scripts/storage_review.py'
+      - 'scripts/infrastructure_review.py'
       - 'tests/openriti/**'
 permissions:
   contents: read
@@ -44,6 +45,10 @@ jobs:
           terraform -chdir=platform/openriti/storage validate
           kubectl kustomize platform/openriti/storage > /dev/null
           kubectl kustomize platform/openriti/developer > /dev/null
+          terraform -chdir=platform/openriti/infrastructure init -backend=false -lockfile=readonly
+          terraform -chdir=platform/openriti/infrastructure validate
+          terraform -chdir=platform/openriti/infrastructure fmt -check
+          kubectl kustomize platform/openriti/infrastructure > /dev/null
           python3 -m unittest discover -s tests/openriti
       - name: Bootstrap isolated cluster, identity and OpenRiti
         run: make management-up

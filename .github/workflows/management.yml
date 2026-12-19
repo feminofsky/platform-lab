@@ -62,6 +62,9 @@ jobs:
           set +e
           kubectl get pods,jobs,pvc -A
           kubectl -n argocd get applications -o json | jq '.items[] | [.metadata.name,.status.sync.status,.status.health.status,.status.conditions,.status.operationState.message, [.status.resources[]? | select(.status != "Synced") | .name], [.status.operationState.syncResult.resources[]? | select(.status=="SyncFailed") | .message]]'
+          kubectl -n argocd get application infrastructure-catalog -o json | jq '.status.resources[]? | select(.status != "Synced")'
+          kubectl get clusterworkflow.openchoreo.dev request-infrastructure -o json | jq '.spec'
+          kubectl get clusterworkflowtemplate.argoproj.io request-infrastructure -o json | jq '.spec'
           kubectl get workflowruns.openchoreo.dev -o json | jq '.items[].status.conditions'
           kubectl get workflows.argoproj.io -A
           kubectl -n workflows-default logs --all-containers=false -c main -l workflows.argoproj.io/workflow --tail=30 || true

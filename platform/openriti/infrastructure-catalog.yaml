@@ -13,7 +13,7 @@ spec:
     path: platform/openriti/infrastructure
   destination:
     server: https://kubernetes.default.svc
-    namespace: default
+    namespace: infrastructure
   syncPolicy:
     retry: {limit: 4}
     automated: {selfHeal: true, prune: false}

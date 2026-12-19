@@ -20,6 +20,7 @@ spec:
           controller:
             workflowNamespaces:
             - workflows-default
+            - workflows-infrastructure
   destination:
     server: https://kubernetes.default.svc
     namespace: openchoreo-workflow-plane

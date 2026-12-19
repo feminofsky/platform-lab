@@ -2,16 +2,16 @@ apiVersion: openchoreo.dev/v1alpha1
 kind: AuthzRole
 metadata:
   name: infrastructure-submit
-  namespace: default
+  namespace: infrastructure
   annotations: {argocd.argoproj.io/sync-wave: "-1"}
 spec:
-  actions: ["workflowrun:create"]
+  actions: ["workflow:view", "workflowrun:view", "workflowrun:create"]
 ---
 apiVersion: openchoreo.dev/v1alpha1
 kind: AuthzRoleBinding
 metadata:
   name: infrastructure-submit
-  namespace: default
+  namespace: infrastructure
 spec:
   entitlement: {claim: groups, value: scratch-requesters}
   effect: allow

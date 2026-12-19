@@ -7,7 +7,8 @@ case "$TF_VAR_profile" in compute-small|compute-medium|network-isolated|database
 snapshot=$(readlink -f /module/..data)
 cd /work
 cp "$snapshot/main.tf" "$snapshot/profiles.json" "$snapshot/.terraform.lock.hcl" "$snapshot/approved.txt" .
-terraform init -input=false -lockfile=readonly -backend-config="secret_suffix=infra-$TF_VAR_request_id"
+# Kubernetes backend reserves trailing -<number> for state chunks. Always terminate with a literal suffix.
+terraform init -input=false -lockfile=readonly -backend-config="secret_suffix=infra-$TF_VAR_request_id-receipt"
 terraform plan -no-color -lock-timeout=60s -input=false -out=/work/plan
 if ! grep -Fxq "$TF_VAR_request_id $TF_VAR_profile" approved.txt; then
   echo 'Plan only. Awaiting an exact Git approval for this request and profile.'

@@ -14,7 +14,7 @@ import infrastructure_review as review
 
 
 def run(name='example', profile='compute-small'):
-    return {'kind': 'WorkflowRun', 'metadata': {'namespace': 'default'},
+    return {'kind': 'WorkflowRun', 'metadata': {'namespace': 'infrastructure'},
             'spec': {'workflow': {'kind': 'ClusterWorkflow', 'name': 'request-infrastructure',
                                   'parameters': {'request_id': name, 'profile': profile}}},
             'status': {'conditions': [{'type': 'WorkflowSucceeded', 'status': 'True'}]}}
@@ -50,6 +50,9 @@ class InfrastructureTests(unittest.TestCase):
     def test_rejects_other_workflows_and_failed_runs(self):
         obj = run()
         self.assertEqual(review.request(obj), ('example', 'compute-small'))
+        obj['metadata']['namespace'] = 'default'
+        self.assertIsNone(review.request(obj))
+        obj = run()
         obj['status']['conditions'] = []
         self.assertIsNone(review.request(obj))
         obj = run()
@@ -100,19 +103,22 @@ class InfrastructureTests(unittest.TestCase):
             for name in ('main.tf', 'profiles.json', '.terraform.lock.hcl', 'approved.txt'):
                 (snapshot / name).write_bytes((src / name).read_bytes())
             fake = bin_dir / 'terraform'
-            fake.write_text('#!/bin/sh\necho "$1" >> "$TRACE"\n')
+            fake.write_text('#!/bin/sh\necho "$1" >> "$TRACE"\nif [ "$1" = init ]; then printf "%s\\n" "$@" > "$INIT_TRACE"; fi\n')
             fake.chmod(0o755)
             script = root / 'runner.sh'
             script.write_text((src / 'run.sh').read_text().replace('/module/', str(module) + '/').replace('/work', str(work)))
             trace = root / 'trace'
-            base = dict(os.environ, PATH=str(bin_dir) + ':' + os.environ['PATH'], TRACE=str(trace))
+            init_trace = root / 'init-trace'
+            base = dict(os.environ, PATH=str(bin_dir) + ':' + os.environ['PATH'], TRACE=str(trace), INIT_TRACE=str(init_trace))
             for name, profile, expected in [('new-id', 'compute-small', ['init', 'plan']),
+                                             ('new-id-123', 'compute-small', ['init', 'plan']),
                                              ('lab-compute', 'compute-medium', ['init', 'plan']),
                                              ('lab-compute', 'compute-small', ['init', 'plan', 'apply'])]:
                 trace.write_text('')
                 subprocess.run(['sh', str(script)], env=dict(base, TF_VAR_request_id=name, TF_VAR_profile=profile),
                                check=True, stdout=subprocess.PIPE)
                 self.assertEqual(trace.read_text().splitlines(), expected)
+                self.assertIn('-backend-config=secret_suffix=infra-' + name + '-receipt', init_trace.read_text().splitlines())
             trace.write_text('')
             bad = subprocess.run(['sh', str(script)], env=dict(base, TF_VAR_request_id='bad/id', TF_VAR_profile='compute-small'))
             self.assertNotEqual(bad.returncode, 0)
@@ -130,9 +136,13 @@ class InfrastructureTests(unittest.TestCase):
         wf = next(o for o in objects if o['kind'] == 'ClusterWorkflow')
         schema = wf['spec']['parameters']['openAPIV3Schema']
         self.assertEqual(set(schema['properties']['profile']['enum']), set(review.PROFILES))
-        self.assertEqual(wf['spec']['runTemplate']['spec']['serviceAccountName'], 'infrastructure-runner')
+        self.assertEqual(wf['spec']['runTemplate']['spec']['serviceAccountName'], 'workflow-sa')
         binding = next(o for o in objects if o['kind'] == 'AuthzRoleBinding')
         self.assertEqual(binding['spec']['roleMappings'][0]['conditions'][0]['expression'],
                          'resource.workflow == "request-infrastructure"')
+        self.assertEqual(binding['metadata']['namespace'], 'infrastructure')
+        for name in ('infrastructure-create', 'infrastructure-backend'):
+            rb = next(o for o in objects if o['kind'] == 'RoleBinding' and o['metadata']['name'] == name)
+            self.assertEqual(rb['subjects'], [{'kind': 'ServiceAccount', 'name': 'workflow-sa', 'namespace': 'workflows-infrastructure'}])
         net = next(o for o in objects if o['kind'] == 'NetworkPolicy')
         self.assertEqual(net['spec'], {'podSelector': {}, 'policyTypes': ['Ingress', 'Egress']})

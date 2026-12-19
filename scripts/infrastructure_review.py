@@ -44,7 +44,7 @@ def parse(data, profiles=PROFILES):
 
 
 def request(obj):
-    if obj.get('kind') != 'WorkflowRun' or obj.get('metadata', {}).get('namespace') != 'default':
+    if obj.get('kind') != 'WorkflowRun' or obj.get('metadata', {}).get('namespace') != 'infrastructure':
         return None
     wf = obj.get('spec', {}).get('workflow', {})
     if wf.get('kind') != 'ClusterWorkflow' or wf.get('name') != 'request-infrastructure':
@@ -99,12 +99,12 @@ def main():
     args = cli.parse_args()
     seen = set()
     while True:
-        cm = json.loads(subprocess.check_output([*K, '-n', 'workflows-default', 'get',
+        cm = json.loads(subprocess.check_output([*K, '-n', 'workflows-infrastructure', 'get',
                          'cm/infrastructure-module', '-o', 'json']))
         if json.loads(cm['data']['profiles.json']) != PROFILES:
             raise SystemExit('Local catalog differs from the running catalog')
         approved = parse(cm['data']['approved.txt'])
-        runs = json.loads(subprocess.check_output([*K, '-n', 'default', 'get',
+        runs = json.loads(subprocess.check_output([*K, '-n', 'infrastructure', 'get',
                             'workflowruns.openchoreo.dev', '-o', 'json']))['items']
         for obj in runs:
             try:

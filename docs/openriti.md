@@ -1,6 +1,6 @@
 # OpenRiti management lab
 
-This independent kind cluster demonstrates a developer requesting Terraform-provisioned storage from OpenRiti. Its name is `platform-management`. It has one control-plane node and one worker. It never registers the existing `platform-lab` workload cluster. All resources, including the example claim, live on the management lab. Use synthetic data only.
+This independent kind cluster demonstrates a developer requesting Terraform-provisioned storage from OpenRiti. Its name is `platform-management`. It has one control-plane node and one worker. It never registers the existing `platform-lab` workload cluster. The storage example stays in the management lab. A separate developer catalog shows payments status and accepts Team A research requests. Approved namespaces live in the workload cluster. Use synthetic data only.
 
 ## Who owns what?
 
@@ -32,7 +32,36 @@ kubectl --context kind-platform-management -n thunder get secret identity-seed \
   -o go-template='{{index .data "developer-login" | base64decode}}{{"\\n"}}'
 ```
 
-The lab creates only the selected OpenRiti test identities from a checksum-verified upstream template. It assigns fresh passwords and a new OAuth client secret. The built-in developer group is not used. The scratch-requesters group can discover workflows and submit request-scratch in the default namespace. The isolated operator account is `admin@openchoreo.dev` with the separate `login` key. ThunderID bootstraps its database only at installation.
+The lab creates only the selected OpenRiti test identities from a checksum-verified upstream template. It assigns fresh passwords and a new OAuth client secret. The built-in developer group is not used. The scratch-requesters group can discover the Team A catalog, view runs and submit request-scratch and request-research in default. This lab has one team in that namespace. Do not add unrelated tenants to this visibility scope. The isolated operator account is `admin@openchoreo.dev` with the separate `login` key. ThunderID bootstraps its database only at installation.
+
+## Find the payments service
+
+After merging, run `make management-up` to register [developer-catalog](../platform/openriti/developer-catalog.yaml) even on an existing installation. Start the UI as above. From another terminal at the checkout root run the following command.
+
+```sh
+make management-status
+```
+
+In the default namespace open **Team A → Payments service** (`payments-service`). Allow for the portal catalog refresh. The [status reader](../scripts/management_status.py) writes a UTC snapshot to the component description. For a continuous refresh use `python3 scripts/management_status.py --publish --watch` on a trusted host. It polls every two minutes. Without `--publish` it only prints. Stopping the process leaves the last timestamp visible. Treat older snapshots as historical.
+
+| Field | What to check |
+| --- | --- |
+| Delivery | Latest [main run](https://github.com/feminofsky/payments-service/actions/workflows/delivery.yml?query=branch%3Amain), source SHA and run ID from public GitHub. No OAuth token or interactive Actions tab is configured. |
+| Argo CD | Sync, health and GitOps revision of team-a-payments. Use `make argocd-ui` for [workload Argo CD](https://127.0.0.1:9090/applications/argocd/team-a-payments). |
+| Payments | Ready replicas versus desired replicas and the target image digest prefix from the Deployment. A rollout can have older pods. Confirm the full digest in the [reviewed overlay](https://github.com/feminofsky/platform-lab-gitops/tree/main/teams/team-a/team-a/payments). |
+
+These are independent readings. A green build alone says nothing about promotion. Missing clusters, inaccessible resources or GitHub rate limits show as unavailable. The operator uses two explicit local kubeconfigs. The script issues only two named GETs to the workload cluster. Neither kubeconfig is copied into OpenRiti. Only the management component description is updated. Git owns the remaining metadata.
+
+The [catalog component](../platform/openriti/developer/payments.yaml) is a reference. The OpenRiti controller can report WorkloadNotFound because there is deliberately no local Workload or release binding. Use the Argo CD snapshot for actual deployment health. To release, review the service change, then the delivery workflow's signed digest proposal in [GitOps PRs](https://github.com/feminofsky/platform-lab-gitops/pulls). Workload Argo CD reconciles a merged change. Roll back via a reviewed revert to a previously signed digest.
+
+## Request a research environment
+
+1. In standalone workflows select **request-research**, enter a public slug such as `lab-demo` and choose 1, 3 or 7 days. Never include private data. Team A and cost centre research are fixed.
+2. Success records a receipt without running a pod. Within one day, an operator runs `python3 scripts/management_research.py` for a local preview. No GitHub writes occur by default.
+3. To process successful requests as public PRs, an authorised operator can run `python3 scripts/management_research.py --publish --watch` using GitHub CLI. It polls every minute, reads both manifests from one main revision and uses the existing [environment checks](../scripts/environments.py). A single commit proposes the namespace and one destination in team-a-services. A previous PR for that slug, including a declined one, prevents automatic resubmission. If PR creation failed after the branch was created, inspect that branch manually.
+4. Review the requester, expiry, cost centre and exact grant. After merge, workload Argo CD reconciles `team-a-env-lab-demo`. Verify baseline access, quota and network policy before onboarding workloads. Expiry is measured from proposal generation in UTC. Use `python3 scripts/environments.py report` for expiry review. Retirement requires a separate reviewed change and prune confirmation.
+
+This requests a namespace through GitOps. It does not allocate cloud infrastructure. The Terraform workflow below covers scratch storage only.
 
 ## Request storage
 

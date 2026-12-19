@@ -43,6 +43,7 @@ jobs:
           terraform -chdir=platform/openriti/storage init -backend=false -lockfile=readonly
           terraform -chdir=platform/openriti/storage validate
           kubectl kustomize platform/openriti/storage > /dev/null
+          kubectl kustomize platform/openriti/developer > /dev/null
           python3 -m unittest discover -s tests/openriti
       - name: Bootstrap isolated cluster, identity and OpenRiti
         run: make management-up

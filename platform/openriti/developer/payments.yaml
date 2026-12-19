@@ -1,0 +1,73 @@
+# Both type schemas require at least one template. Never render either one.
+apiVersion: openchoreo.dev/v1alpha1
+kind: ProjectType
+metadata:
+  name: external
+  namespace: default
+  annotations: {argocd.argoproj.io/sync-wave: "-2"}
+spec:
+  resources:
+    - id: external
+      includeWhen: "${false}"
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata: {name: external-project}
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: DeploymentPipeline
+metadata:
+  name: external
+  namespace: default
+  annotations: {argocd.argoproj.io/sync-wave: "-2"}
+spec: {}
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: ComponentType
+metadata:
+  name: gitops
+  namespace: default
+  annotations: {argocd.argoproj.io/sync-wave: "-2"}
+spec:
+  workloadType: proxy
+  resources:
+    - id: external
+      includeWhen: "${false}"
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata: {name: external-component}
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: Project
+metadata:
+  name: team-a
+  namespace: default
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    openchoreo.dev/display-name: Team A
+    openchoreo.dev/description: Existing services deployed by workload Argo CD.
+spec:
+  deploymentPipelineRef: {kind: DeploymentPipeline, name: external}
+  type: {kind: ProjectType, name: external}
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: Component
+metadata:
+  name: payments-service
+  namespace: default
+  labels:
+    openchoreo.dev/project: team-a
+  annotations:
+    openchoreo.dev/display-name: Payments service
+    github.com/project-slug: feminofsky/payments-service
+    backstage.io/source-location: url:https://github.com/feminofsky/payments-service/tree/main/
+    platform-lab.dev/builds: https://github.com/feminofsky/payments-service/actions/workflows/delivery.yml
+    platform-lab.dev/gitops: https://github.com/feminofsky/platform-lab-gitops/tree/main/teams/team-a/team-a/payments
+    platform-lab.dev/argo: https://127.0.0.1:9090/applications/argocd/team-a-payments
+    # The local status reader owns openchoreo.dev/description. Keep it out of Git.
+spec:
+  owner: {projectName: team-a}
+  componentType: {kind: ComponentType, name: proxy/gitops}
+  autoBuild: false
+  autoDeploy: false

@@ -1,0 +1,28 @@
+apiVersion: openchoreo.dev/v1alpha1
+kind: AuthzRole
+metadata:
+  name: team-a-lab
+  namespace: default
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  actions:
+    - "project:view"
+    - "projecttype:view"
+    - "component:view"
+    - "componenttype:view"
+    - "deploymentpipeline:view"
+    - "workflowrun:create"
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: AuthzRoleBinding
+metadata:
+  name: team-a-lab
+  namespace: default
+spec:
+  entitlement: {claim: groups, value: scratch-requesters}
+  effect: allow
+  roleMappings:
+    - roleRef: {kind: AuthzRole, name: team-a-lab}
+      conditions:
+        - actions: ["workflowrun:create"]
+          expression: 'resource.workflow == "request-research"'

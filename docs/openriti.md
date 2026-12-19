@@ -50,9 +50,24 @@ In the default namespace open **Team A → Payments service** (`payments-service
 | Argo CD | Sync, health and GitOps revision of team-a-payments. Use `make argocd-ui` for [workload Argo CD](https://127.0.0.1:9090/applications/argocd/team-a-payments). |
 | Payments | Ready replicas versus desired replicas and the target image digest prefix from the Deployment. A rollout can have older pods. Confirm the full digest in the [reviewed overlay](https://github.com/feminofsky/platform-lab-gitops/tree/main/teams/team-a/team-a/payments). |
 
-These are independent readings. A green build alone says nothing about promotion. Missing clusters, inaccessible resources or GitHub rate limits show as unavailable. The operator uses two explicit local kubeconfigs. The script issues only two named GETs to the workload cluster. Neither kubeconfig is copied into OpenRiti. Only the management component description is updated. Git owns the remaining metadata.
+These are independent readings. A green build alone says nothing about promotion. Missing clusters, inaccessible resources or GitHub rate limits show as unavailable. The operator uses two explicit local kubeconfigs. The base status script issues only two named GETs to the workload cluster; the opt-in capacity extension uses a temporary operator port-forward. Neither kubeconfig is copied into OpenRiti. Only the management component description is updated. Git owns the remaining metadata.
 
 The [catalog component](../platform/openriti/developer/payments.yaml) is a reference. The OpenRiti controller can report WorkloadNotFound because there is deliberately no local Workload or release binding. Use the Argo CD snapshot for actual deployment health. To release, review the service change, then the delivery workflow's signed digest proposal in [GitOps PRs](https://github.com/feminofsky/platform-lab-gitops/pulls). Workload Argo CD reconciles a merged change. Roll back via a reviewed revert to a previously signed digest.
+
+## View Team A capacity and platform security
+
+On a trusted operator host, run:
+
+```sh
+python3 scripts/management_status.py --observability --publish
+python3 scripts/management_observe.py
+```
+
+The first command also includes the Team A **permanent namespace** CPU and memory request percentages against quota. It reads only fixed, fresh Team A series from the existing Prometheus through a temporary loopback-only kubectl tunnel. It does not expose Team B, ephemeral namespaces, raw labels, logs or traces. A missing, stale, ambiguous or unhealthy quota sample is unavailable, not zero. This is reservation capacity, not application CPU usage or a cost estimate.
+
+The second command is an operator-only runtime-security summary. It distinguishes an absent or stale collector from a drill and a current watch sample. Counts are platform-wide, so they are deliberately excluded from the developer portal and cannot be interpreted as proof of compromise. Use [the runtime runbook](runtime.md#triage) for investigation. The existing Grafana dashboard remains a trusted operator view, not a multi-tenant portal link.
+
+The bridge is still an explicitly started operator process rather than a production integration. It does not install any new agents, grant port-forward to developers, query arbitrary PromQL, open an ingress, or transfer kubeconfigs. For a watched catalog use `python3 scripts/management_status.py --observability --publish --watch`. CI checks the quota reading against a real disposable workload cluster.
 
 ## Request a research environment
 

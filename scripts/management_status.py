@@ -71,10 +71,19 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--publish', action='store_true', help='Update the management catalog description')
     cli.add_argument('--watch', action='store_true')
+    cli.add_argument('--observability', action='store_true', help='Include Team A quota telemetry')
+    cli.add_argument('--require-observability', action='store_true', help='Fail if Team A quota telemetry is missing')
     cli.add_argument('--require-workload', action='store_true', help='Fail when either cluster read fails')
     args = cli.parse_args()
     while True:
         line = summary()
+        if args.observability or args.require_observability:
+            # Import here to avoid a circular import at module load time.
+            from management_observe import report, quota, UNAVAILABLE
+            capacity = report(quota)
+            line += ' | Capacity ' + capacity
+            if args.require_observability and capacity == UNAVAILABLE:
+                raise SystemExit('Team A quota telemetry unavailable')
         print(line, flush=True)
         if args.require_workload and ('Argo CD unavailable' in line or 'Payments unavailable' in line):
             raise SystemExit('Payments workload unavailable')

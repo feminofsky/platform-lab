@@ -1,0 +1,10 @@
+{
+  "region": "uk-london-1",
+  "namespace": "syntheticnamespace",
+  "compartment_id": "ocid1.compartment.oc1..example",
+  "kms_key_id": "ocid1.key.oc1.uk-london-1.example",
+  "state_bucket": "example-private-state",
+  "state_namespace": "syntheticnamespace",
+  "state_region": "uk-london-1",
+  "approved": {}
+}

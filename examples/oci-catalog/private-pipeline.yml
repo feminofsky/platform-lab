@@ -1,0 +1,96 @@
+# TEMPLATE ONLY. Copy to a separately controlled PRIVATE repository after reviewing.
+# Never enable an OCI-privileged runner against the public Platform Lab repository.
+name: OCI Object Storage catalog - private execution
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Exact approved synthetic request ID
+        required: true
+        type: string
+      apply:
+        description: Request apply (still requires protected environment approval)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: oci-object-storage-catalog
+  cancel-in-progress: false
+env:
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+  TF_WORKSPACE: default
+  REQUEST_ID: ${{ inputs.request_id }}
+jobs:
+  plan:
+    if: github.event.repository.private == true && github.ref == 'refs/heads/main' && vars.OCI_CATALOG_EXECUTION_ENABLED == 'true'
+    runs-on: [self-hosted, linux, x64, oci-catalog-plan]
+    environment: oci-catalog-plan
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Plan only with review-scoped identity
+        id: plan
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(terraform version -json | jq -r .terraform_version)" = 1.17.3
+          root="$PWD/terraform/oci-catalog/object-storage"
+          test -s "$root/.terraform.lock.hcl"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$work/input"
+          python3 scripts/oci_catalog.py prepare --config private-catalog/approved.json --request-id "$REQUEST_ID" --directory "$work/input"
+          export TF_DATA_DIR="$work/tf-data"
+          tf=(terraform -chdir="$root")
+          "${tf[@]}" init -input=false -lockfile=readonly -backend-config="$work/input/backend.hcl" >"$work/init.log" 2>&1
+          "${tf[@]}" plan -input=false -lock-timeout=60s -var-file="$work/input/approved.tfvars.json" -out="$work/plan" >"$work/plan.log" 2>&1
+          "${tf[@]}" show -json "$work/plan" >"$work/plan.json"
+          result=$(python3 scripts/oci_catalog.py check-plan --config private-catalog/approved.json --request-id "$REQUEST_ID" --plan "$work/plan.json")
+          digest=$(jq -er '.digest' <<< "$result")
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          printf 'Cloud request: %s\n\nPolicy check: %s\n\nPlan digest: %s\n' "$REQUEST_ID" "$(jq -r .action <<< "$result")" "$digest" >> "$GITHUB_STEP_SUMMARY"
+  apply:
+    if: github.event.repository.private == true && github.ref == 'refs/heads/main' && vars.OCI_CATALOG_EXECUTION_ENABLED == 'true' && inputs.apply == true
+    needs: plan
+    runs-on: [self-hosted, linux, x64, oci-catalog-apply]
+    # Configure required reviewers, prevent self-review, restrict to main, disallow bypass.
+    environment: oci-catalog-apply
+    timeout-minutes: 20
+    env:
+      REVIEWED_DIGEST: ${{ needs.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Replan and apply only the identical reviewed change
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(terraform version -json | jq -r .terraform_version)" = 1.17.3
+          [[ "$REVIEWED_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          root="$PWD/terraform/oci-catalog/object-storage"
+          test -s "$root/.terraform.lock.hcl"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$work/input"
+          python3 scripts/oci_catalog.py prepare --config private-catalog/approved.json --request-id "$REQUEST_ID" --directory "$work/input"
+          export TF_DATA_DIR="$work/tf-data"
+          tf=(terraform -chdir="$root")
+          "${tf[@]}" init -input=false -lockfile=readonly -backend-config="$work/input/backend.hcl" >"$work/init.log" 2>&1
+          "${tf[@]}" plan -input=false -lock-timeout=60s -var-file="$work/input/approved.tfvars.json" -out="$work/plan" >"$work/plan.log" 2>&1
+          "${tf[@]}" show -json "$work/plan" >"$work/plan.json"
+          python3 scripts/oci_catalog.py check-plan --config private-catalog/approved.json --request-id "$REQUEST_ID" --plan "$work/plan.json" --expected-digest "$REVIEWED_DIGEST"
+          "${tf[@]}" apply -input=false -lock-timeout=60s "$work/plan" >"$work/apply.log" 2>&1
+          # Verify a second refresh/plan finds the intended bucket and no changes.
+          "${tf[@]}" plan -input=false -lock-timeout=60s -var-file="$work/input/approved.tfvars.json" -out="$work/verify" >"$work/verify.log" 2>&1
+          "${tf[@]}" show -json "$work/verify" >"$work/verify.json"
+          result=$(python3 scripts/oci_catalog.py check-plan --config private-catalog/approved.json --request-id "$REQUEST_ID" --plan "$work/verify.json")
+          test "$(jq -r .action <<< "$result")" = no-op
+          echo "Verified approved bucket configuration by refreshing OCI state." >> "$GITHUB_STEP_SUMMARY"

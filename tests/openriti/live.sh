@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export KUBECONFIG="$PWD/terraform/envs/local-management/kubeconfig"
+k=(kubectl --context kind-platform-management)
+"${k[@]}" -n openchoreo-control-plane rollout status deploy/backstage --timeout=120s
+"${k[@]}" -n openchoreo-control-plane port-forward --address 127.0.0.1 svc/backstage 7007:7007 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+curl -fsS --retry 8 --retry-all-errors http://127.0.0.1:7007/ -o /dev/null
+request() {
+  local run
+  run=$("${k[@]}" -n default create -f - -o name <<YAML
+apiVersion: openchoreo.dev/v1alpha1
+kind: WorkflowRun
+metadata:
+  generateName: smoke-
+spec:
+  workflow:
+    kind: ClusterWorkflow
+    name: request-scratch
+    parameters:
+      claim: $1
+      size: 1Gi
+YAML
+)
+  "${k[@]}" -n default wait --for=condition=WorkflowCompleted "$run" --timeout=300s
+  "${k[@]}" -n default wait --for=condition=WorkflowSucceeded "$run" --timeout=5s
+}
+probe=unapproved-$RANDOM
+request "$probe"
+python3 scripts/storage_review.py | grep -Fx "Would propose $probe 1Gi"
+[[ -z $("${k[@]}" -n lab-storage get pvc "$probe" --ignore-not-found -o name) ]]
+request payments-scratch
+uid=$("${k[@]}" -n lab-storage get pvc payments-scratch -o jsonpath='{.metadata.uid}')
+[[ -n $uid ]]
+request payments-scratch
+[[ $uid == "$("${k[@]}" -n lab-storage get pvc payments-scratch -o jsonpath='{.metadata.uid}')" ]]
+echo 'Unapproved request stayed plan-only. Approved request created one stable claim.'
+python3 tests/openriti/catalog.py
+
+# First-consumer binding probe, restricted to the disposable CI cluster.
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+  "${k[@]}" create -f - <<'YAML'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: scratch-reader
+  namespace: lab-storage
+spec:
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: 90
+  restartPolicy: Never
+  securityContext:
+    fsGroup: 65532
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile: {type: RuntimeDefault}
+  volumes:
+    - name: scratch
+      persistentVolumeClaim: {claimName: payments-scratch}
+  containers:
+    - name: check
+      image: busybox:1.37.0@sha256:adfef5f4800c15bc6e1abf1ea2c6545cf9b4584b28d35014f5b9cd9569b17cdb
+      command: ["/bin/sh", "-ec", "echo ok > /data/probe && grep -qx ok /data/probe"]
+      volumeMounts: [{name: scratch, mountPath: /data}]
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+YAML
+  "${k[@]}" -n lab-storage wait --for=jsonpath='{.status.phase}'=Succeeded pod/scratch-reader --timeout=100s
+  "${k[@]}" -n lab-storage wait --for=jsonpath='{.status.phase}'=Bound pvc/payments-scratch --timeout=10s
+fi

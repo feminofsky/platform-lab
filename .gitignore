@@ -37,3 +37,6 @@ crash.*.log
 # Python tooling
 __pycache__/
 *.pyc
+
+/terraform/envs/local-management/.lab-home/
+/terraform/envs/local-management/platform-management-config

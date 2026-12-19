@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: workflows-default
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tf-storage-state
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab-storage
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: scratch
+  namespace: lab-storage
+spec:
+  hard:
+    persistentvolumeclaims: "4"
+    requests.storage: 6Gi
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: scratch
+  namespace: lab-storage
+rules:
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: scratch
+  namespace: lab-storage
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: scratch}
+subjects:
+  - {kind: ServiceAccount, name: workflow-sa, namespace: workflows-default}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: storage-backend
+  namespace: tf-storage-state
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, list, create, update, delete, patch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, create, update, delete, patch, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: storage-backend
+  namespace: tf-storage-state
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: storage-backend}
+subjects:
+  - {kind: ServiceAccount, name: workflow-sa, namespace: workflows-default}

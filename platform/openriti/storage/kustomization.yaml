@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - access.yaml
+  - requesters.yaml
+  - workflow.yaml
+configMapGenerator:
+  - name: storage-module
+    namespace: workflows-default
+    files:
+      - main.tf
+      - .terraform.lock.hcl
+      - approved.txt
+      - run.sh
+generatorOptions:
+  disableNameSuffixHash: true

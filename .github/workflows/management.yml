@@ -1,0 +1,71 @@
+name: OpenRiti management lab
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/management.yml'
+      - 'terraform/envs/local-management/**'
+      - 'terraform/envs/management-bootstrap/**'
+      - 'platform/openriti/**'
+      - 'scripts/management*'
+      - 'scripts/storage_review.py'
+      - 'tests/openriti/**'
+permissions:
+  contents: read
+concurrency:
+  group: management-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  management:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TF_IN_AUTOMATION: 'true'
+      TF_INPUT: 'false'
+      TF_CLI_ARGS_destroy: '-auto-approve'
+      OPENRITI_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e
+        with:
+          terraform_version: '1.17.3'
+          terraform_wrapper: false
+      - name: Install tools and validate the storage module
+        run: |
+          python3 -m pip install --only-binary=:all: PyYAML==6.0.3
+          curl -fsSL --retry 3 https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz -o "$RUNNER_TEMP/helm.tgz"
+          echo "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656  $RUNNER_TEMP/helm.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/helm.tgz" -C "$RUNNER_TEMP" linux-amd64/helm
+          echo "$RUNNER_TEMP/linux-amd64" >> "$GITHUB_PATH"
+          terraform -chdir=platform/openriti/storage init -backend=false -lockfile=readonly
+          terraform -chdir=platform/openriti/storage validate
+          kubectl kustomize platform/openriti/storage > /dev/null
+          python3 -m unittest discover -s tests/openriti
+      - name: Bootstrap isolated cluster, identity and OpenRiti
+        run: make management-up
+      - name: Test portal and Terraform WorkflowRuns
+        run: make management-test
+      - name: Inspect status without secrets
+        if: failure()
+        run: |
+          export KUBECONFIG="$PWD/terraform/envs/local-management/kubeconfig"
+          test -s "$KUBECONFIG" || exit 0
+          set +e
+          kubectl get pods,jobs,pvc -A
+          kubectl -n argocd get applications -o json | jq '.items[] | [.metadata.name,.status.sync.status,.status.health.status,.status.conditions,.status.operationState.message, [.status.resources[]? | select(.status != "Synced") | .name], [.status.operationState.syncResult.resources[]? | select(.status=="SyncFailed") | .message]]'
+          kubectl get workflowruns.openchoreo.dev -o json | jq '.items[].status.conditions'
+          kubectl get workflows.argoproj.io -A
+          kubectl -n workflows-default logs --all-containers=false -c main -l workflows.argoproj.io/workflow --tail=30 || true
+          kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -25
+          for ns in openchoreo-control-plane openchoreo-workflow-plane; do
+            kubectl -n "$ns" get deployments,certificates
+          done
+          exit 0
+      - name: Destroy disposable management cluster
+        if: always()
+        run: |
+          if test -s terraform/envs/local-management/terraform.tfstate; then make management-down; fi
+          test -z "$(docker ps -aq --filter label=io.x-k8s.kind.cluster=platform-management)"

@@ -2,6 +2,7 @@
 .PHONY: help validate plan up status smoke image-test argocd argocd-ui self-heal policy-test team-test net-policy hubble-ui sre-test grafana-ui runtime-install runtime-test runtime-watch vendor-scan vendor-promote vendor-test down hooks
 
 help:
+	@echo "Separate management cluster: make management-up | management-ui | management-test | management-down"
 	@echo "make validate | plan | up | status | smoke | image-test | argocd | argocd-ui | self-heal | policy-test | team-test | net-policy | hubble-ui | sre-test | grafana-ui | runtime-install | runtime-test | runtime-watch | vendor-scan | vendor-promote | vendor-test | down | hooks"
 
 up:
@@ -69,3 +70,10 @@ vendor-promote:
 
 vendor-test:
 	@python3 -u scripts/vendor-test.py
+
+.PHONY: management-up management-down management-ui management-test
+management-up management-down management-ui:
+	@bash scripts/management.sh $(patsubst management-%,%,$@)
+
+management-test:
+	@bash tests/openriti/live.sh

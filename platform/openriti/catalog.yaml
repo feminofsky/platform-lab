@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: storage-catalog
+  namespace: argocd
+spec:
+  project: management
+  source:
+    repoURL: https://github.com/feminofsky/platform-lab.git
+    targetRevision: main
+    path: platform/openriti/storage
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    retry: {limit: 4}
+    automated: {selfHeal: true, prune: false}

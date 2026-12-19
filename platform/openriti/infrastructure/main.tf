@@ -104,6 +104,7 @@ resource "kubernetes_deployment_v1" "compute" {
           security_context {
             allow_privilege_escalation = false
             read_only_root_filesystem  = true
+            run_as_non_root            = true
             capabilities {
               drop = ["ALL"]
             }

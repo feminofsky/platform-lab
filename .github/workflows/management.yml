@@ -9,6 +9,7 @@ on:
       - 'platform/openriti/**'
       - 'scripts/management*'
       - 'scripts/storage_review.py'
+      - 'scripts/infrastructure_review.py'
       - 'tests/openriti/**'
 permissions:
   contents: read
@@ -44,6 +45,10 @@ jobs:
           terraform -chdir=platform/openriti/storage validate
           kubectl kustomize platform/openriti/storage > /dev/null
           kubectl kustomize platform/openriti/developer > /dev/null
+          terraform -chdir=platform/openriti/infrastructure init -backend=false -lockfile=readonly
+          terraform -chdir=platform/openriti/infrastructure validate
+          terraform -chdir=platform/openriti/infrastructure fmt -check
+          kubectl kustomize platform/openriti/infrastructure > /dev/null
           python3 -m unittest discover -s tests/openriti
       - name: Bootstrap isolated cluster, identity and OpenRiti
         run: make management-up
@@ -57,9 +62,13 @@ jobs:
           set +e
           kubectl get pods,jobs,pvc -A
           kubectl -n argocd get applications -o json | jq '.items[] | [.metadata.name,.status.sync.status,.status.health.status,.status.conditions,.status.operationState.message, [.status.resources[]? | select(.status != "Synced") | .name], [.status.operationState.syncResult.resources[]? | select(.status=="SyncFailed") | .message]]'
-          kubectl get workflowruns.openchoreo.dev -o json | jq '.items[].status.conditions'
+          kubectl -n argocd get application infrastructure-catalog -o json | jq '.status.resources[]? | select(.status != "Synced")'
+          kubectl get clusterworkflow.openchoreo.dev request-infrastructure -o json | jq '.spec'
+          kubectl get clusterworkflowtemplate.argoproj.io request-infrastructure -o json | jq '.spec'
+          kubectl get workflowruns.openchoreo.dev -A -o json | jq '.items[].status.conditions'
           kubectl get workflows.argoproj.io -A
           kubectl -n workflows-default logs --all-containers=false -c main -l workflows.argoproj.io/workflow --tail=30 || true
+          kubectl -n workflows-infrastructure logs --all-containers=false -c main -l workflows.argoproj.io/workflow --tail=30 || true
           kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -25
           for ns in openchoreo-control-plane openchoreo-workflow-plane; do
             kubectl -n "$ns" get deployments,certificates
@@ -68,5 +77,8 @@ jobs:
       - name: Destroy disposable management cluster
         if: always()
         run: |
-          if test -s terraform/envs/local-management/terraform.tfstate; then make management-down; fi
+          if test -s terraform/envs/local-management/terraform.tfstate; then
+            # The kind provider stores disposable client credentials in state.
+            make management-down > /dev/null
+          fi
           test -z "$(docker ps -aq --filter label=io.x-k8s.kind.cluster=platform-management)"

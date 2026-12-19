@@ -1,0 +1,3 @@
+lab-compute compute-small
+lab-network network-isolated
+lab-bucket object-storage-standard

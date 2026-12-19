@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab-infrastructure
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tf-infrastructure-state
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: infrastructure-limits
+  namespace: lab-infrastructure
+spec:
+  hard:
+    count/configmaps: "10"
+    count/deployments.apps: "2"
+    count/networkpolicies.networking.k8s.io: "4"
+    pods: "2"
+    requests.cpu: 500m
+    limits.cpu: 500m
+    requests.memory: 512Mi
+    limits.memory: 512Mi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: lab-infrastructure
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: infrastructure-executor
+  namespace: workflows-infrastructure
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [workflowtaskresults]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: infrastructure-executor
+  namespace: workflows-infrastructure
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: infrastructure-executor}
+subjects:
+  - {kind: ServiceAccount, name: workflow-sa, namespace: workflows-infrastructure}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: infrastructure-create
+  namespace: lab-infrastructure
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, create]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, create]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: infrastructure-create
+  namespace: lab-infrastructure
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: infrastructure-create}
+subjects:
+  - {kind: ServiceAccount, name: workflow-sa, namespace: workflows-infrastructure}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: infrastructure-backend
+  namespace: tf-infrastructure-state
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, list, create, update, delete, patch]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, create, update, delete, patch, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: infrastructure-backend
+  namespace: tf-infrastructure-state
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: infrastructure-backend}
+subjects:
+  - {kind: ServiceAccount, name: workflow-sa, namespace: workflows-infrastructure}

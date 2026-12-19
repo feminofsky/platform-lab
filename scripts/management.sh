@@ -52,7 +52,7 @@ helm upgrade --install cilium oci://quay.io/cilium/charts/cilium --version 1.20.
 "${k[@]}" wait node --all --for=condition=Ready --timeout=180s
 cpns=openchoreo-control-plane
 wpns=openchoreo-workflow-plane
-for ns in workflows-default thunder "$cpns" "$wpns"; do
+for ns in workflows-default workflows-infrastructure infrastructure thunder "$cpns" "$wpns"; do
   "${k[@]}" create ns "$ns" --dry-run=client -o yaml | "${k[@]}" apply -f -
 done
 tmp=$(mktemp -d)
@@ -88,7 +88,7 @@ wait_app management
 "${k[@]}" -n "$wpns" get secret cluster-agent-tls -o jsonpath='{.data.ca\.crt}' |
   python3 -c 'import base64,sys; sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))' >"$tmp/agent"
 openssl x509 -in "$tmp/agent" -noout
-"${k[@]}" label namespace default openchoreo.dev/control-plane=true --overwrite
+"${k[@]}" label namespace default infrastructure openchoreo.dev/control-plane=true --overwrite
 "${k[@]}" apply -f - <<YAML
 apiVersion: openchoreo.dev/v1alpha1
 kind: ClusterWorkflowPlane
@@ -106,4 +106,6 @@ sync_app catalog
 wait_app storage-catalog
 sync_app developer-catalog
 wait_app developer-catalog
+sync_app infrastructure-catalog
+wait_app infrastructure-catalog
 echo "Management lab ready. Use make management-ui to forward the portal."

@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: infrastructure-catalog
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/compare-options: ServerSideDiff=true,IncludeMutationWebhook=true
+spec:
+  project: management
+  source:
+    repoURL: https://github.com/feminofsky/platform-lab.git
+    targetRevision: main
+    path: platform/openriti/infrastructure
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: infrastructure
+  syncPolicy:
+    retry: {limit: 4}
+    automated: {selfHeal: true, prune: false}

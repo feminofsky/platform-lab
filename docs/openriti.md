@@ -76,7 +76,7 @@ The bridge is still an explicitly started operator process rather than a product
 3. To process successful requests as public PRs, an authorised operator can run `python3 scripts/management_research.py --publish --watch` using GitHub CLI. It polls every minute, reads both manifests from one main revision and uses the existing [environment checks](../scripts/environments.py). A single commit proposes the namespace and one destination in team-a-services. A previous PR for that slug, including a declined one, prevents automatic resubmission. If PR creation failed after the branch was created, inspect that branch manually.
 4. Review the requester, expiry, cost centre and exact grant. After merge, workload Argo CD reconciles `team-a-env-lab-demo`. Verify baseline access, quota and network policy before onboarding workloads. Expiry is measured from proposal generation in UTC. Use `python3 scripts/environments.py report` for expiry review. Retirement requires a separate reviewed change and prune confirmation.
 
-This requests a namespace through GitOps. It does not allocate cloud infrastructure. The Terraform workflow below covers scratch storage only.
+This requests a namespace through GitOps. It does not allocate cloud infrastructure. The Terraform workflows below cover scratch storage and the separate infrastructure catalog.
 
 ## Request storage
 
@@ -93,6 +93,10 @@ python3 scripts/storage_review.py
 ```
 
 The final command previews unseen requests. The optional operator-side bridge is deliberately off by default. With an authorised GitHub CLI identity, `python3 scripts/storage_review.py --watch --publish` polls successful runs each minute and opens public PRs against feminofsky/platform-lab. It sends only the validated public claim name and size. Do not put client names, personal information or research details into identifiers. Credentials stay off the cluster. A previously closed proposal is never automatically reopened. Recheck team ownership, quota and the requested size before merging. Merge protection and reviewer requirements are repository settings.
+
+## Request infrastructure
+
+See [the Terraform infrastructure catalog runbook](infrastructure-catalog.md). Select the infrastructure namespace in the portal. The new request-infrastructure workflow provisions bounded Kubernetes lab compute or a deny-only policy, or records an OCI intent for resources that need a future cloud connector. Existing scratch storage remains separate.
 
 ## Verify, diagnose and clean up
 

@@ -1,0 +1,76 @@
+apiVersion: openchoreo.dev/v1alpha1
+kind: ClusterWorkflow
+metadata:
+  name: request-infrastructure
+  annotations:
+    openchoreo.dev/description: Plan a fixed Team A profile. Compute/network are local lab resources; other profiles are OCI intent records only. Exact Git approval is required.
+spec:
+  workflowPlaneRef: {kind: ClusterWorkflowPlane, name: default}
+  ttlAfterCompletion: 1d
+  parameters:
+    openAPIV3Schema:
+      type: object
+      required: [request_id, profile]
+      properties:
+        request_id:
+          type: string
+          description: Public synthetic identifier, no personal or research data.
+          pattern: '^[a-z][a-z0-9-]{1,22}[a-z0-9]$'
+        profile:
+          type: string
+          enum: [compute-small, compute-medium, network-isolated, database-dev, object-storage-standard, gpu-dev, dns-private, vault-read]
+          default: compute-small
+  runTemplate:
+    apiVersion: argoproj.io/v1alpha1
+    kind: Workflow
+    metadata:
+      name: ${metadata.workflowRunName}
+      namespace: ${metadata.namespace}
+    spec:
+      serviceAccountName: workflow-sa
+      arguments:
+        parameters:
+          - {name: request_id, value: '${parameters.request_id}'}
+          - {name: profile, value: '${parameters.profile}'}
+      workflowTemplateRef:
+        clusterScope: true
+        name: request-infrastructure
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ClusterWorkflowTemplate
+metadata:
+  name: request-infrastructure
+spec:
+  entrypoint: terraform
+  activeDeadlineSeconds: 360
+  serviceAccountName: workflow-sa
+  volumes:
+    - name: module
+      configMap: {name: infrastructure-module}
+    - name: work
+      emptyDir: {sizeLimit: 512Mi}
+  securityContext:
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    runAsNonRoot: true
+    seccompProfile: {type: RuntimeDefault}
+  templates:
+    - name: terraform
+      container:
+        image: hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
+        command: ["/bin/sh", "/module/run.sh"]
+        env:
+          - {name: HOME, value: /work}
+          - {name: CHECKPOINT_DISABLE, value: "1"}
+          - {name: TF_VAR_request_id, value: "{{workflow.parameters.request_id}}"}
+          - {name: TF_VAR_profile, value: "{{workflow.parameters.profile}}"}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+        resources:
+          requests: {cpu: 50m, memory: 128Mi}
+          limits: {cpu: "1", memory: 512Mi}
+        volumeMounts:
+          - {name: module, mountPath: /module, readOnly: true}
+          - {name: work, mountPath: /work}
